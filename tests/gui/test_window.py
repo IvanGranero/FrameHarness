@@ -76,3 +76,17 @@ def test_approval_card(app, csv_file, make_window, qapp):
             qapp.processEvents()
         window.jobs.wait_idle()
         assert app.workspace.names() == datasets
+
+
+def test_history_shows_steps_and_undoes(app, csv_file, make_window):
+    window = make_window(app)
+    window.run_action("open_file", {"path": str(csv_file)})
+    window.jobs.wait_idle()
+    window.run_action("sort_rows", {"dataset": "frames", "keys": [{"column": "length", "descending": True}]})
+    window.jobs.wait_idle()
+    assert window.history.steps.count() == 2 and window.history.undo.isEnabled()
+    assert window.model.row_values(0)["length"] == 9
+    window.history.undo.click()
+    window.jobs.wait_idle()
+    assert window.history.steps.count() == 1 and window.history.redo.isEnabled()
+    assert window.model.row_values(0)["length"] == 3

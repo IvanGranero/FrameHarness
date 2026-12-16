@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import polars as pl
 
-from frameharness.core import Action, ActionResult, Param, Step
+from frameharness.core import Action, ActionError, ActionResult, Param, Step
 
-from .expressions import OPS, condition_expr
+from .expressions import OPS, condition_expr, latin1
 
 DATASET = Param("dataset", "dataset", "Dataset")
 INTO = Param("into", "str", "Name of a new dataset for the result; omitted adds a step to this one", required=False)
@@ -37,7 +37,78 @@ def filter_value(ctx, dataset, column, value=None) -> ActionResult:
                  lambda lf: lf.filter(condition), f"Showing one value of {column}")
 
 
+def _search_expr(name: str, dtype: pl.DataType, text: str, mode: str) -> pl.Expr | None:
+    if dtype.is_nested():
+        return None
+    if mode == "hex":
+        if dtype not in (pl.Binary, pl.String):
+            return None
+        try:
+            needle = bytes.fromhex(text.replace(" ", "").replace(":", ""))
+        except ValueError:
+            raise ActionError("In hex mode the text is hex digits, for example '27 01'") from None
+        column = pl.col(name) if dtype == pl.Binary else pl.col(name).cast(pl.Binary)
+        return column.bin.contains(needle)
+    if dtype == pl.Binary:
+        if mode == "text":
+            return pl.col(name).bin.contains(text.encode())
+        return latin1(name).str.contains(text)
+    return pl.col(name).cast(pl.String).str.contains(text, literal=mode == "text")
+
+
+def search(ctx, dataset, text, mode="text", columns=None, into=None) -> ActionResult:
+    schema = ctx.workspace.get(dataset).schema()
+    parts = [e for name in columns or schema if (e := _search_expr(name, schema[name], text, mode)) is not None]
+    if not parts:
+        raise ActionError("None of the columns can be searched this way")
+    found = pl.any_horizontal([p.fill_null(False) for p in parts])
+    return apply(ctx, dataset, into, "search", {"text": text, "mode": mode, "columns": columns},
+                 lambda lf: lf.filter(found), "Searched")
+
+
+def sort_rows(ctx, dataset, keys, into=None) -> ActionResult:
+    by = [k["column"] for k in keys]
+    descending = [k.get("descending", False) for k in keys]
+    return apply(ctx, dataset, into, "sort_rows", {"keys": keys},
+                 lambda lf: lf.sort(by, descending=descending, nulls_last=True, maintain_order=True), "Sorted")
+
+
+def deduplicate(ctx, dataset, columns=None, keep="first", into=None) -> ActionResult:
+    return apply(ctx, dataset, into, "deduplicate", {"columns": columns, "keep": keep},
+                 lambda lf: lf.unique(subset=columns, keep=keep, maintain_order=True), "Removed duplicate rows")
+
+
+def drop_nulls(ctx, dataset, columns=None, into=None) -> ActionResult:
+    return apply(ctx, dataset, into, "drop_nulls", {"columns": columns},
+                 lambda lf: lf.drop_nulls(subset=columns), "Dropped rows with nulls")
+
+
 def register(api) -> None:
+    api.add_action(Action(
+        "search", "Search", "Keep the rows where any of the columns contains the text.",
+        (DATASET,
+         Param("text", "str", "Text, regular expression, or hex bytes such as '27 01'"),
+         Param("mode", "enum", "text: as written. regex: regular expression. hex: bytes, searched in binary and text "
+               "columns", required=False, default="text", choices=("text", "regex", "hex")),
+         Param("columns", "columns", "Columns to search; all when omitted", required=False),
+         INTO),
+        search, menu="Find"))
+    api.add_action(Action(
+        "sort_rows", "Sort rows", "Sort by one or more columns.",
+        (DATASET, Param("keys", "objects", "Sort keys, the first one first", fields=(
+            Param("column", "column", "Column"),
+            Param("descending", "bool", "Largest first", required=False, default=False))), INTO),
+        sort_rows, menu="Data"))
+    api.add_action(Action(
+        "deduplicate", "Remove duplicates", "Keep one row of each set of equal rows.",
+        (DATASET, Param("columns", "columns", "Columns that make rows equal; all when omitted", required=False),
+         Param("keep", "enum", "Which row to keep", required=False, default="first",
+               choices=("first", "last", "none")), INTO),
+        deduplicate, menu="Data"))
+    api.add_action(Action(
+        "drop_nulls", "Drop null rows", "Remove rows with a null in any of the columns.",
+        (DATASET, Param("columns", "columns", "Columns to check; all when omitted", required=False), INTO),
+        drop_nulls, menu="Data"))
     api.add_action(Action(
         "filter_value", "Quick filter", "Show the rows with one value in a column; replaces the previous quick filter.",
         (DATASET, Param("column", "column", "Column"),

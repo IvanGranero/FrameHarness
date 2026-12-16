@@ -418,7 +418,7 @@ phase tick the boxes, note what was not verified, and commit the file with the c
 
 - [x] Phase 0 scaffold
 - [x] Phase 1 thin slice
-- [ ] Phase 2 files, analysis, history, export
+- [x] Phase 2 files, analysis, history, export
 - [ ] Phase 3 GUI parity
 - [ ] Phase 4 plot
 - [ ] Phase 5a network
@@ -432,3 +432,5 @@ phase tick the boxes, note what was not verified, and commit the file with the c
   The plan's "hide dataset actions while nothing is loaded" was dropped: PyHarness asks `unavailable` once per turn,
   so a file opened during a turn could not be worked on in it.
 - Not verified: a click-through on a real display, a live model call.
+- Phase 2: dataset tabs live in `window.py`; there is no `dataset_tabs.py`. SQL and expression guards were checked
+  with a positive control (with file reads allowed, the same query reads the file).

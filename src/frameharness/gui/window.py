@@ -16,6 +16,7 @@ from . import theme
 from .chat_panel import ChatPanel
 from .extension import PanelHost
 from .forms import ActionDialog
+from .history_view import HistoryView
 from .table_model import DatasetModel
 from .widget_behavior import configure_status_label, configure_table, fit_table_columns, set_status_text
 from .workers import Jobs
@@ -53,9 +54,10 @@ class MainWindow(QMainWindow):
         column.addWidget(self.table, 1)
 
         self.side = QTabWidget()  # panels of area "left"
-        self.bottom = QTabWidget()  # panels of area "bottom" and "tab"
+        self.bottom = QTabWidget()  # history, then panels of area "bottom" and "tab"
         self.side.hide()
-        self.bottom.hide()
+        self.history = HistoryView()
+        self.bottom.addTab(self.history, "History")
         self.center_split = QSplitter(Qt.Orientation.Vertical)
         self.center_split.addWidget(center)
         self.center_split.addWidget(self.bottom)
@@ -73,10 +75,14 @@ class MainWindow(QMainWindow):
         self.split.setStretchFactor(0, 3)
         self.split.setStretchFactor(1, 1)
         self.split.setSizes([880, 400])
+        self.center_split.setSizes([600, 180])
         self.setCentralWidget(self.split)
 
         self._build_status()
         self._build_menus()
+
+        self.history.undo.clicked.connect(lambda: self.run_action("undo", {"dataset": self.active_dataset()}))
+        self.history.redo.clicked.connect(lambda: self.run_action("redo", {"dataset": self.active_dataset()}))
 
         self.host = PanelHost(self)
         self.panels: dict[str, QWidget] = {}
@@ -233,6 +239,7 @@ class MainWindow(QMainWindow):
 
     def _update_counts(self) -> None:
         dataset = self.model.dataset
+        self.history.show_dataset(dataset)
         if dataset is None:
             self.counts.setText("No dataset")
             return

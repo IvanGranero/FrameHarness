@@ -2,7 +2,7 @@
 
 from frameharness.core import PanelSpec
 
-from . import rows
+from . import aggregate, columns, combine, rows, sql, strings
 
 
 def _filters(host):
@@ -12,5 +12,6 @@ def _filters(host):
 
 
 def register(api) -> None:
-    rows.register(api)
+    for part in (rows, columns, aggregate, combine, strings, sql):
+        part.register(api)
     api.add_panel(PanelSpec("filters", "Filters", "left", _filters))
