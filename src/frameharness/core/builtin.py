@@ -81,7 +81,8 @@ def register(api, app: Any) -> None:
         return ActionResult(f"Wrote the history script to {target}")
 
     actions = [
-        Action("list_datasets", "List datasets", "List the loaded datasets with their size.", (), _list),
+        Action("list_datasets", "List datasets", "List the loaded datasets with their size.", (), _list,
+               for_model=False),  # every request to the model starts with this
         Action("describe_dataset", "Describe", "Column types, null and unique counts, minimum and maximum.",
                (DATASET,), _describe, menu="Data"),
         Action("value_counts", "Count values", "The most frequent values of a column with their counts.",

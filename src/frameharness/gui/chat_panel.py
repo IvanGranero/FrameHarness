@@ -48,6 +48,9 @@ class ChatPanel(QFrame):
         self.busy = False
         self.total_usd = 0.0
         self._stale = False
+        self._answer = ""  # the model's latest words; the answer only if no action follows them
+        self._failure = ""  # why the latest action failed, shown if the turn ends without an answer
+        self._acted = False
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 14, 14, 14)
@@ -134,6 +137,8 @@ class ChatPanel(QFrame):
         self.stop_button.setEnabled(True)
         self.busy_changed.emit(True)
         self.view.add_user(text)
+        self._answer = self._failure = ""
+        self._acted = False
         self.view.show_thinking()
         self.loop.submit(self._turn(text, self._active()))
 
@@ -191,37 +196,51 @@ class ChatPanel(QFrame):
         self._titles[request.token] = request.title
         self.cards.add(request)
         self.pending_approvals.emit(len(self.cards.cards))
-        self.view.add_note(f"Waiting for your approval: {request.title}")
+        self.view.update_thinking(f"Waiting for your approval: {request.title}")
 
     def _close_approval(self, token: str, outcome: str) -> None:
         self.cards.close_request(token)
         self.pending_approvals.emit(len(self.cards.cards))
+        # What was allowed or refused stays on record.
+        self.view.clear_thinking()
         self.view.add_note(f"{self._titles.pop(token, 'Request')} → {outcome}")
+        if self.busy:
+            self.view.show_thinking()
 
     def _show_event(self, kind: str, data: dict[str, Any]) -> None:
+        # Only the answer stays in the chat: actions, and words said between them, pass through one status line.
         if kind == "tool_start":
-            arguments = json.dumps(data.get("arguments", {}), ensure_ascii=False, default=str)
-            self.view.clear_thinking()
-            self.view.add_action(f"{data.get('name')} {arguments[:300]}", force_scroll=False)
-            self.view.show_thinking()
+            self._answer, self._acted = "", True
+            self.view.update_thinking(self._describe(data.get("name", ""), data.get("arguments") or {}))
         elif kind == "tool_end":
             try:
                 output = json.loads(data.get("output", ""))
             except ValueError:
                 return
-            if isinstance(output, dict) and output.get("error"):
-                self.view.clear_thinking()
-                self.view.add_note(f"Failed: {output['error']}")
-                self.view.show_thinking()
+            self._failure = str(output.get("error") or "") if isinstance(output, dict) else ""
+            if self._failure:
+                self.view.update_thinking("That did not work; trying again")
         elif kind == "text":
-            self.view.clear_thinking()
-            self.view.add_agent(data.get("text", ""))
+            self._answer = data.get("text", "")
+            self.view.update_thinking(" ".join(self._answer.split())[:120])
         elif kind == "usage" and self._agent is not None:
             self.total_usd += self._agent.cost(data)
             self.spent.emit(self.total_usd)
 
+    def _describe(self, name: str, arguments: dict[str, Any]) -> str:
+        """An action in a few words, for the status line."""
+        action = self.app.registry.actions.get(name)
+        title = action.title if action else name.replace("_", " ").capitalize()
+        about = next((arguments[key] for key in ("text", "column", "group", "path", "dataset") if arguments.get(key)), "")
+        return f"{title}: {' '.join(str(about).split())[:80]}" if about else title
+
     def _turn_finished(self, outcome: str) -> None:
         self.view.clear_thinking()
+        if self._answer:
+            self.view.add_agent(self._answer)
+        elif not outcome and (self._acted or self._failure):
+            self.view.add_note(f"No answer was given. The last action failed: {self._failure}" if self._failure
+                               else "Done, without a written answer.")
         if outcome == "cancelled":
             self.view.add_note("Stopped.")
         elif outcome:

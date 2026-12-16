@@ -23,7 +23,7 @@ def test_a_loaded_group_appears_in_a_following_turn(app):
     ])
     asyncio.run(talk(ChatAgent(app, model, approve=lambda *_: False), "stack t on itself"))
     first, third = offered(model.requests[0]), offered(model.requests[2])
-    assert first == {"list_datasets", "describe_dataset", "value_counts", "undo", "open_file", "search",
+    assert first == {"describe_dataset", "value_counts", "undo", "open_file", "search",
                      "query", "plot", "run_python", "load_tools"}
     assert third - first == {"join_datasets", "pivot_table", "unpivot", "concat_datasets"}
     assert "filter_value" not in first and "g" in app.workspace.names()

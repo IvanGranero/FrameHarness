@@ -71,6 +71,8 @@ Shortcuts: Ctrl+K commands, Ctrl+O open, Ctrl+L chat, Ctrl+Z / Ctrl+Shift+Z undo
 - **Query** (Data → Query, and what the chat uses) takes Polars expressions, for example
   `printable_count(pl.col('data'))`. Only listed operations exist and nothing is run as Python; code that needs more
   goes through `run_python`.
+- **Chat** shows what it is doing on one line that changes as it works, and then only the answer. Approvals you
+  gave or refused stay listed.
 - **Filter list**: click a value, Ctrl+click to add or remove values, Shift+click for a range.
 - CAN identifiers are shown in hex; the data and exported files keep them as numbers.
 - **What is on the bus** (Data menu): summarise each identifier, or compare two recordings to see what changed, for

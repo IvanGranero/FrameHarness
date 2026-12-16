@@ -51,3 +51,12 @@ def test_no_values_reach_the_model(tmp_path):
     sent = str(model.requests)
     assert "zanzibar" not in sent and "quokka" not in sent
     assert "who" in sent and "hidden" in sent
+
+
+def test_each_request_starts_with_the_datasets(app, csv_file):
+    app.run("open_file", {"path": str(csv_file), "name": "frames"})
+    _, model, _ = converse(app, ["Done."])
+    sent = next(m["content"] for m in model.requests[0]["messages"] if "[loaded datasets]" in str(m.get("content"))
+                and m["role"] == "user")
+    assert '"frames" (active), 4 rows: "id" Int64, "name" String, "length" Int64' in sent and sent.endswith("do it")
+    assert "alpha" not in sent and "list_datasets" not in model.requests[0]["tools"]

@@ -484,3 +484,5 @@ phase tick the boxes, note what was not verified, and commit the file with the c
   executed as Python. It replaces filter_rows, sort_rows, derive_column, group_aggregate, rank_column, window,
   fill_nulls, drop_nulls, cast_column and add_ascii_column for the model (`for_model=False`; menus and scripts keep
   them). 10 tools always offered.
+- Each chat request starts with the loaded datasets: names, row counts, column names and types (no values; up to 5
+  datasets in detail). `list_datasets` is no longer a model tool; 9 tools always offered.
