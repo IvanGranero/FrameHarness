@@ -23,6 +23,7 @@ def register(api) -> None:
     api.contribute("decoder", "j1939", j1939.DECODER)
     api.contribute("search_join", "isotp", isotp.joined_payloads)
     api.contribute("on_open", "can_hex", isotp.data_from_hex)
+    api.contribute("column_format", "can_id", "0x{:x}".format)
     api.add_action(Action(
         "start_can_monitor", "Start CAN monitor",
         "Listen on a SocketCAN interface into a new live dataset (receive only).",
@@ -62,5 +63,6 @@ def register(api) -> None:
                   ("summarize_can_ids", "compare_can_recordings", "reassemble_isotp", "start_can_monitor", "stop_can_monitor", "plot_messages_per_id"),
                   columns=("can_id",))
     api.add_prompt("CAN datasets have columns time, interface, identifier (hex text such as 0x1a0), can_id (integer), "
-                   "extended, rtr, fd, fd_flags, length and data (payload bytes).")
+                   "extended, rtr, fd, fd_flags, length and data (payload bytes). Write CAN identifiers in hex in your "
+                   "answers, also those from can_id.")
     api.add_panel(PanelSpec("can_ids", "CAN IDs", "left", _panel))

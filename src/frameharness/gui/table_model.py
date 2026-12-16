@@ -24,9 +24,11 @@ def view_name(column: str) -> str:
     return "ascii" if column == "data" else f"{column}_ascii"
 
 
-def cell_text(value: Any) -> str:
+def cell_text(value: Any, show=None) -> str:
     if value is None:
         return "null"
+    if show is not None:
+        value = show(value)
     if isinstance(value, bytes):
         value = value[: CELL_CHARS // 2].hex(" ")
     text = str(value)[:CELL_CHARS]
@@ -37,8 +39,9 @@ class DatasetModel(QAbstractTableModel):
     loaded = pyqtSignal()  # the first rows of a new content arrived
     failed = pyqtSignal(str)
 
-    def __init__(self, jobs, parent=None) -> None:
+    def __init__(self, jobs, parent=None, formats=None) -> None:
         super().__init__(parent)
+        self._formats = formats or {}  # column name: how a module wants its whole numbers written
         self._jobs = jobs
         self.dataset = None
         self._columns: list[tuple[str, str]] = []
@@ -196,7 +199,10 @@ class DatasetModel(QAbstractTableModel):
         if row is None:
             return "…"
         value = row[column]
-        return ascii_text(value[:CELL_CHARS]) if as_ascii and value is not None else cell_text(value)
+        if as_ascii and value is not None:
+            return ascii_text(value[:CELL_CHARS])
+        name, dtype = self._columns[column]
+        return cell_text(value, self._formats.get(name) if dtype.startswith(("Int", "UInt")) else None)
 
     def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
         if orientation == Qt.Orientation.Horizontal and section < len(self._view):

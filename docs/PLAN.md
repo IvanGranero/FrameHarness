@@ -473,3 +473,5 @@ phase tick the boxes, note what was not verified, and commit the file with the c
   (`add_ascii_column`) or reads hex text. Contribution kind `on_open` lets `can` turn hex-text `data` into bytes.
 - PyHarness pin moved to f1d6e72: `run_python` now runs through its `command_tool` (the `code` module keeps only the
   dataset hand-over and the result). Its sandbox mounts the app's Python itself.
+- Filter list takes several values (`filter_value` has `values`, `nulls`). Contribution kind `column_format` lets a
+  module say how a whole-number column is written; `can` shows `can_id` in hex (display only).

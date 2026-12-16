@@ -54,7 +54,7 @@ class MainWindow(QMainWindow):
         self.tabs.setDrawBase(False)
         self.table = QTableView()
         configure_table(self.table)
-        self.model = DatasetModel(self.jobs, self)
+        self.model = DatasetModel(self.jobs, self, app.registry.contributed.get("column_format"))
         self.table.setModel(self.model)
         center = QWidget()
         column = QVBoxLayout(center)
@@ -286,7 +286,12 @@ class MainWindow(QMainWindow):
 
     def _show_values(self, result) -> None:
         rows = result.values[:200]
-        text = "\n".join("   ".join(f"{k}: {v}" for k, v in row.items()) for row in rows) or "Nothing to show."
+        formats = self.app.registry.contributed.get("column_format", {})
+
+        def shown(key, value):
+            return formats[key](value) if key in formats and isinstance(value, int) else value
+
+        text = "\n".join("   ".join(f"{k}: {shown(k, v)}" for k, v in row.items()) for row in rows) or "Nothing to show."
         box = QMessageBox(self)
         box.setTextFormat(Qt.TextFormat.PlainText)
         box.setWindowTitle(result.message)

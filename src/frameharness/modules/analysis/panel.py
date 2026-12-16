@@ -6,7 +6,7 @@ import polars as pl
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
-    QComboBox, QLabel, QLineEdit, QListWidget, QListWidgetItem, QVBoxLayout, QWidget,
+    QAbstractItemView, QComboBox, QLabel, QLineEdit, QListWidget, QListWidgetItem, QVBoxLayout, QWidget,
 )
 
 from frameharness.gui.extension import PanelHost
@@ -38,6 +38,8 @@ class FilterPanel(QWidget):
             self._focus_search)
         self.column = QComboBox()
         self.values = QListWidget()
+        # Click for one value, Ctrl+click to add or take away one, Shift+click for a range.
+        self.values.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.note = QLabel()
         self.note.setWordWrap(True)
         layout.addWidget(self.search)
@@ -49,7 +51,7 @@ class FilterPanel(QWidget):
         self._debounce.setInterval(150)
         self._debounce.timeout.connect(self._filter)
         self.column.currentTextChanged.connect(lambda _text: self._load_values())
-        self.values.currentItemChanged.connect(lambda *_: self._debounce.start())
+        self.values.itemSelectionChanged.connect(self._debounce.start)
         host.dataset_changed.connect(self.refresh)
 
     def _focus_search(self) -> None:
@@ -107,6 +109,7 @@ class FilterPanel(QWidget):
         if dataset is None or not column:
             return
         frame = dataset.lazy(steps)
+        show = self.host.contributions("column_format").get(column, _text)
 
         def work():
             count = "count" if column != "count" else "rows"
@@ -120,7 +123,7 @@ class FilterPanel(QWidget):
             first = QListWidgetItem(ALL)
             self.values.addItem(first)
             for value, count in rows[:LIMIT]:
-                shown = "null" if value is None else _text(value)[:80]
+                shown = "null" if value is None else show(value)[:80]
                 item = QListWidgetItem(f"{shown}  ({count:,})")
                 item.setData(VALUE, (_text(value),))
                 self.values.addItem(item)
@@ -135,12 +138,12 @@ class FilterPanel(QWidget):
         item = self.values.currentItem()
         if dataset is None or item is None:
             return
-        chosen = item.data(VALUE)
-        if chosen is None:  # "(all rows)"
+        chosen = [i.data(VALUE) for i in self.values.selectedItems() if i.data(VALUE) is not None]
+        if item.data(VALUE) is None or not chosen:  # "(all rows)", or nothing left selected
             if len(dataset.steps) > steps:
                 self.host.run_action("undo", {"dataset": dataset.name}, on_done=lambda _r: None)
             return
-        arguments = {"dataset": dataset.name, "column": self.column.currentText()}
-        if chosen[0] is not None:
-            arguments["value"] = chosen[0]
-        self.host.run_action("filter_value", arguments, on_done=lambda _r: None)
+        values = [value for value, in chosen if value is not None]
+        self.host.run_action("filter_value", {"dataset": dataset.name, "column": self.column.currentText(),
+                                              "values": values or None, "nulls": len(values) < len(chosen)},
+                             on_done=lambda _r: None)

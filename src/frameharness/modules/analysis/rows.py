@@ -41,15 +41,22 @@ def filter_rows(ctx, dataset, conditions, match="all", count_only=False, into=No
                  lambda lf: lf.filter(combined), "Filtered rows")
 
 
-def filter_value(ctx, dataset, column, value=None) -> ActionResult:
-    """One quick filter: it takes the place of the previous quick filter instead of adding to it."""
+def filter_value(ctx, dataset, column, values=None, nulls=False) -> ActionResult:
+    """The quick filter: it takes the place of the previous one instead of adding to it."""
+    if not values and not nulls:
+        raise ActionError("Give the values to show")
     source = ctx.workspace.get(dataset)
     if source.steps and source.steps[-1].action == "filter_value":
         ctx.workspace.undo(dataset)
     schema = ctx.workspace.get(dataset).schema()
-    condition = condition_expr(schema, column, "is_null" if value is None else "eq", value)
-    return apply(ctx, dataset, None, "filter_value", {"column": column, "value": value},
-                 lambda lf: lf.filter(condition), f"Showing one value of {column}")
+    parts = [condition_expr(schema, column, "in", None, values)] if values else []
+    if nulls:
+        parts.append(condition_expr(schema, column, "is_null", None))
+    condition = pl.any_horizontal(parts)
+    count = len(values or []) + nulls
+    return apply(ctx, dataset, None, "filter_value", {"column": column, "values": values, "nulls": nulls},
+                 lambda lf: lf.filter(condition),
+                 f"Showing one value of {column}" if count == 1 else f"Showing {count} values of {column}")
 
 
 def _hex_bytes(text: str) -> bytes | None:
@@ -195,9 +202,10 @@ def register(api) -> None:
         (DATASET, Param("columns", "columns", "Columns to check; all when omitted", required=False), INTO),
         drop_nulls, menu="Data"))
     api.add_action(Action(
-        "filter_value", "Quick filter", "Show the rows with one value in a column; replaces the previous quick filter.",
+        "filter_value", "Quick filter", "Show the rows with these values in a column; replaces the previous quick filter.",
         (DATASET, Param("column", "column", "Column"),
-         Param("value", "scalar", "The value; omitted shows the rows where it is null", required=False)),
+         Param("values", "scalars", "The values", required=False),
+         Param("nulls", "bool", "Also the rows where it is null", required=False, default=False)),
         filter_value, for_model=False))
     api.add_action(Action(
         "filter_rows", "Filter rows", "Keep the rows that meet the conditions.",

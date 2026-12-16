@@ -43,8 +43,8 @@ def test_bad_arguments_add_no_step(app, csv_file, arguments, message):
 
 def test_quick_filter_replaces_itself(app, csv_file):
     app.run("open_file", {"path": str(csv_file)})
-    app.run("filter_value", {"dataset": "frames", "column": "name", "value": "alpha"})
-    app.run("filter_value", {"dataset": "frames", "column": "name", "value": "bravo"})
+    app.run("filter_value", {"dataset": "frames", "column": "name", "values": ["alpha"]})
+    app.run("filter_value", {"dataset": "frames", "column": "name", "values": ["bravo"]})
     dataset = app.workspace.get("frames")
     assert len(dataset.steps) == 1 and dataset.frame()["id"].to_list() == [2]
 
