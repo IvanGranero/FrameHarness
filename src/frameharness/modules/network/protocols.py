@@ -45,6 +45,8 @@ def decode_doip(row):
 def _uds_bytes(row) -> bytes:
     """The UDS message inside a DoIP diagnostic message or an ISO-TP single frame."""
     data = row["data"] or b""
+    if row.get("protocol") == "ISOTP":
+        return data  # already put together: the message itself
     header = _doip_header(data)
     if header is not None:
         return header[1][4:] if header[0] == 0x8001 else b""

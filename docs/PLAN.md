@@ -463,4 +463,5 @@ phase tick the boxes, note what was not verified, and commit the file with the c
 - At the user's request: tool groups (progressive disclosure, application side; PyHarness pin unchanged), a `code`
   module (`run_python` in PyHarness's bubblewrap sandbox, approval each time) and a `dbc` module (cantools). The
   sandbox replaces the plan's "the model cannot run code"; the app still never evaluates model text in its own process.
-  Not done: multi-frame reassembly, search agent, investigation agent.
+  Done later: ISO-TP
+  reassembly (normal addressing; not J1939 TP). Not done: search agent, investigation agent.
