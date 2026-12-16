@@ -53,7 +53,7 @@ and starting a capture or CAN monitor, and running code. Text inside your data c
   the app works out how to match. It ignores case. An empty box clears the search.
 - **Plot:** the Plot menu: line, scatter, stack, bar, pie, histogram, heatmap, box, event and network graph. Large data
   is reduced for drawing, and the panel says when it was.
-- **Script:** File → Export script writes `app.run(...)` calls. Run it with the venv's Python. Live captures cannot be
+- **Script:** File → Save steps as Python script writes `app.run(...)` calls. Run it with the venv's Python. Live captures cannot be
   replayed; save them to a file first.
 
 Shortcuts: Ctrl+K commands, Ctrl+O open, Ctrl+L chat, Ctrl+Z / Ctrl+Shift+Z undo and redo, Ctrl+, settings.
@@ -68,6 +68,9 @@ Shortcuts: Ctrl+K commands, Ctrl+O open, Ctrl+L chat, Ctrl+Z / Ctrl+Shift+Z undo
   read it as hex. CAN data saved as hex text is read as bytes when the file is opened.
 - **File → Open** takes one or several files; the format follows the extension and is asked only when that does not say.
   **File → Export** saves the active dataset as the file type you choose.
+- **Query** (Data → Query, and what the chat uses) takes Polars expressions, for example
+  `printable_count(pl.col('data'))`. Only listed operations exist and nothing is run as Python; code that needs more
+  goes through `run_python`.
 - **Filter list**: click a value, Ctrl+click to add or remove values, Shift+click for a range.
 - CAN identifiers are shown in hex; the data and exported files keep them as numbers.
 - **What is on the bus** (Data menu): summarise each identifier, or compare two recordings to see what changed, for

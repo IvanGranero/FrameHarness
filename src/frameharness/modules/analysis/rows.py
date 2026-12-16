@@ -190,7 +190,7 @@ def register(api) -> None:
             Param("descending", "bool", "Largest first", required=False, default=False))),
          Param("replace_previous", "bool", "Take the place of a sort made just before", required=False, default=False),
          INTO),
-        sort_rows, menu="Data"))
+        sort_rows, menu="Data", for_model=False))
     api.add_action(Action(
         "deduplicate", "Remove duplicates", "Keep one row of each set of equal rows.",
         (DATASET, Param("columns", "columns", "Columns that make rows equal; all when omitted", required=False),
@@ -200,7 +200,7 @@ def register(api) -> None:
     api.add_action(Action(
         "drop_nulls", "Drop null rows", "Remove rows with a null in any of the columns.",
         (DATASET, Param("columns", "columns", "Columns to check; all when omitted", required=False), INTO),
-        drop_nulls, menu="Data"))
+        drop_nulls, menu="Data", for_model=False))
     api.add_action(Action(
         "filter_value", "Quick filter", "Show the rows with these values in a column; replaces the previous quick filter.",
         (DATASET, Param("column", "column", "Column"),
@@ -221,4 +221,4 @@ def register(api) -> None:
                choices=("all", "any")),
          Param("count_only", "bool", "Only say how many rows match; change nothing", required=False, default=False),
          INTO),
-        filter_rows, menu="Data"))
+        filter_rows, menu="Data", for_model=False))

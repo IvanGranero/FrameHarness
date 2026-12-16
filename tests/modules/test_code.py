@@ -66,8 +66,7 @@ def test_the_model_needs_approval_to_run_code(app):
         return False
 
     model = ScriptedModel([
-        ScriptedReply(calls=[ScriptedCall("1", "load_tools", {"group": "code"})]), "Loading.",
-        ScriptedReply(calls=[ScriptedCall("2", "run_python", {
+        ScriptedReply(calls=[ScriptedCall("1", "run_python", {
             "code": "open('result.parquet','w')", "datasets": None, "into": None, "timeout_s": None})]), "No.",
     ])
 

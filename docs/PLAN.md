@@ -477,3 +477,10 @@ phase tick the boxes, note what was not verified, and commit the file with the c
   module say how a whole-number column is written; `can` shows `can_id` in hex (display only).
 - Open and Export use the system file dialogs (`gui/file_dialogs.py`), no form; `Reader`/`Writer` have a `title` for
   the file-type list. The last folder is remembered.
+- `run_python` is offered on every turn (no `code` group) with a prompt to use it when nothing else fits;
+  `select_columns` moved to `columns`, `join_datasets` to `combine`: 13 tools always offered. `load_tools` on a group
+  already offered says to use it instead of ending the turn.
+- `query` action (analysis): Polars expressions read by walking the syntax tree (`safe_expression.py`), nothing is
+  executed as Python. It replaces filter_rows, sort_rows, derive_column, group_aggregate, rank_column, window,
+  fill_nulls, drop_nulls, cast_column and add_ascii_column for the model (`for_model=False`; menus and scripts keep
+  them). 10 tools always offered.

@@ -149,13 +149,13 @@ def register(api) -> None:
         "cast_column", "Change column type", "Convert a column; values that cannot be converted become null.",
         (DATASET, Param("column", "column", "Column"),
          Param("dtype", "enum", "New type", choices=(*DTYPES, "binary_from_hex")), INTO),
-        cast_column, menu="Data"))
+        cast_column, menu="Data", for_model=False))
     api.add_action(Action(
         "add_ascii_column", "Add ASCII column", "Add a column showing a bytes column as ASCII text, one character per "
         "byte, with a dot for each unprintable byte.",
         (DATASET, Param("column", "column", "Bytes column"),
          Param("name", "str", "Name of the new column", required=False), INTO),
-        add_ascii_column, menu="Data"))
+        add_ascii_column, menu="Data", for_model=False))
     api.add_action(Action(
         "derive_column", "Derive column", "Add a column computed from a column and, for arithmetic or joining text, "
         "a second column or a value.",
@@ -163,14 +163,14 @@ def register(api) -> None:
          Param("operation", "enum", "What to compute", choices=(*PAIRS, *SINGLES)),
          Param("other_column", "column", "Second column", required=False),
          Param("value", "scalar", "Or a fixed value", required=False), INTO),
-        derive_column, menu="Data"))
+        derive_column, menu="Data", for_model=False))
     api.add_action(Action(
         "rank_column", "Rank", "Add the rank of each value of a column.",
         (DATASET, Param("column", "column", "Column to rank"), name,
          Param("method", "enum", "How equal values rank", required=False, default="ordinal",
                choices=("ordinal", "dense", "min", "max", "average")),
          Param("descending", "bool", "Rank the largest first", required=False, default=False), INTO),
-        rank_column, menu="Data"))
+        rank_column, menu="Data", for_model=False))
     api.add_action(Action(
         "window", "Window and rolling", "Running totals, rolling statistics, differences and shifts.",
         (DATASET, Param("column", "column", "Column"),
@@ -178,9 +178,9 @@ def register(api) -> None:
          Param("size", "int", "Window size for rolling_*, offset for shift and diff", required=False),
          Param("partition_by", "columns", "Compute separately for each of these", required=False),
          Param("order_by", "columns", "Order of the rows in the window", required=False), INTO),
-        window, menu="Data"))
+        window, menu="Data", for_model=False))
     api.add_action(Action(
         "fill_nulls", "Fill nulls", "Replace nulls in the columns.",
         (DATASET, Param("columns", "columns", "Columns"), Param("strategy", "enum", "What to use", choices=FILLS),
          Param("value", "scalar", "The value for the strategy 'value'", required=False), INTO),
-        fill_nulls, menu="Data"))
+        fill_nulls, menu="Data", for_model=False))

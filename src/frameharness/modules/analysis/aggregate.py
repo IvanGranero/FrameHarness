@@ -54,7 +54,7 @@ def register(api) -> None:
              Param("function", "enum", "Function; count without a column counts rows", choices=FUNCTIONS),
              Param("column", "column", "Column", required=False),
              Param("name", "str", "Name of the result column", required=False))), INTO),
-        group_aggregate, menu="Data"))
+        group_aggregate, menu="Data", for_model=False))
     api.add_action(Action(
         "pivot_table", "Pivot", "Turn the values of one column into columns.",
         (DATASET, Param("on", "column", "Column whose values become columns"),

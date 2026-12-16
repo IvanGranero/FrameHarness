@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import threading
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -30,9 +30,10 @@ CONTINUE = "The tools you loaded are now available. Continue with my request."
 DEFAULT_POLICY = Policy(max_tool_calls=16, deadline_s=300, tool_output_chars=12000)
 
 
-def build_tools(app: App, cancel: threading.Event | None = None,
-                wanted: set[str] | None = None) -> list[Tool]:
-    """The actions as tools, those always offered first. ``load_tools`` records the groups asked for in ``wanted``."""
+def build_tools(app: App, cancel: threading.Event | None = None, wanted: set[str] | None = None,
+                offered: Callable[[], set[str]] = set) -> list[Tool]:
+    """The actions as tools, those always offered first. ``load_tools`` records the groups asked for in ``wanted``;
+    ``offered()`` gives the groups whose tools can be called in the turn that is running."""
     def make(name: str) -> Any:
         def handler(**arguments: Any) -> str:
             try:
@@ -55,6 +56,9 @@ def build_tools(app: App, cancel: threading.Event | None = None,
         def load_tools(group: str) -> str:
             if group not in groups:
                 return json.dumps({"error": f"Unknown group. Choose one of: {', '.join(groups)}"})
+            if group in offered():  # no further turn follows for it, so ending this one would leave no answer
+                return json.dumps({"loaded": list(groups[group].actions),
+                                   "note": "Already available. Call these tools now; do not end your turn."})
             wanted.add(group)
             return json.dumps({"loaded": list(groups[group].actions),
                                "note": "Callable from your next turn. End this turn now."})
@@ -89,9 +93,11 @@ class ChatAgent:
         self._cancel = threading.Event()
         self._run: AgentRun | None = None
         self._loaded: set[str] = set()
+        self._turn_groups: set[str] = set()  # those whose tools the running turn can call
         system = "\n\n".join([SYSTEM, *app.registry.prompts])
         self.session = Session(
-            model, build_tools(app, self._cancel, self._loaded), policy or DEFAULT_POLICY, system=system, pricing=pricing,
+            model, build_tools(app, self._cancel, self._loaded, lambda: self._turn_groups),
+            policy or DEFAULT_POLICY, system=system, pricing=pricing,
             approve=approve, transcript=transcript, compaction=Compaction(max_tokens=60_000),
             unavailable=self._unavailable,
         )
@@ -114,6 +120,7 @@ class ChatAgent:
 
     def _unavailable(self) -> dict[str, str]:
         registry, on = self.app.registry, self.offered_groups()
+        self._turn_groups = on  # the session asks once, as a turn starts
         offered = {a for name in on if name in registry.groups for a in registry.groups[name].actions}
         hidden = {action: f"Call load_tools('{name}') first." for name, group in registry.groups.items()
                   for action in group.actions if action not in offered}

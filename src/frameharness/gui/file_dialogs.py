@@ -57,6 +57,21 @@ def open_files(window) -> None:
         window.run_action("open_file", arguments)
 
 
+def save_script(window) -> None:
+    """The steps so far, as a Python script."""
+    path, _ = QFileDialog.getSaveFileName(window, "Save steps as Python script", _start(window, "steps.py"),
+                                          "Python script (*.py)")
+    if not path:
+        return
+    if not path.lower().endswith(".py"):
+        path += ".py"
+        if Path(path).exists() and QMessageBox.question(
+                window, "Save steps", f"Replace {Path(path).name}?") != QMessageBox.StandardButton.Yes:
+            return
+    _remember(window, path)
+    window.run_action("export_script", {"path": path, "overwrite": True})
+
+
 def export_dataset(window) -> None:
     """Save the active dataset; the format follows the file type chosen, or the extension typed."""
     dataset = window.active_dataset()

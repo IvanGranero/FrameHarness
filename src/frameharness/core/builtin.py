@@ -94,7 +94,8 @@ def register(api, app: Any) -> None:
                effects=frozenset({"destructive"}), menu="Dataset"),
         Action("undo", "Undo", "Undo the last step of a dataset.", (DATASET,), _undo, menu="Dataset"),
         Action("redo", "Redo", "Redo the step undone last.", (DATASET,), _redo, menu="Dataset"),
-        Action("export_script", "Export history as script", "Write the history as a Python script.",
+        Action("export_script", "Save steps as Python script", "Write the steps that changed the data as a Python script that "
+               "repeats them.",
                (Param("path", "path", "File to write"),
                 Param("overwrite", "bool", "Replace an existing file", required=False, default=False)),
                export_script, effects=frozenset({"write"}), menu="File"),

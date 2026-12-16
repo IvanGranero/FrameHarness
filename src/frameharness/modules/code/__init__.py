@@ -71,7 +71,8 @@ def run_python(ctx, code, datasets=None, into=None, timeout_s=60) -> ActionResul
 def register(api) -> None:
     api.add_action(Action(
         "run_python", "Run Python",
-        "Run Python with polars in a sandbox (no network, no access to the user's files). Each dataset listed is "
+        "Run Python with polars in a sandbox (no network, no access to the user's files), for anything the other "
+        "actions cannot do. Each dataset listed is "
         "readable as '<name>.parquet' in the working directory. Print what you want to see; write 'result.parquet' "
         "to make a new dataset.",
         (Param("code", "str", "The Python program"),
@@ -79,4 +80,5 @@ def register(api) -> None:
          Param("into", "str", "Name for the dataset made from result.parquet", required=False),
          Param("timeout_s", "int", "Seconds before it is stopped", required=False, default=60)),
         run_python, effects=frozenset({"exec"}), needs_cell_values=True))
-    api.add_group("code", "write and run your own Python (sandboxed) when no other tool can do the job", ("run_python",))
+    api.add_prompt("When no other action or group can do what is asked, for example counting or measuring something "
+                   "inside each value, do it with run_python instead of saying it cannot be done.")

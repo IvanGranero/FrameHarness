@@ -18,7 +18,7 @@ from . import theme
 from .chat_panel import ChatPanel
 from .command_palette import Command, CommandPalette
 from .extension import PanelHost
-from .file_dialogs import export_dataset, open_files
+from .file_dialogs import export_dataset, open_files, save_script
 from .forms import ActionDialog
 from .history_view import HistoryView
 from .settings_dialog import SettingsDialog
@@ -268,7 +268,7 @@ class MainWindow(QMainWindow):
     # -- actions -----------------------------------------------------------
 
     def open_form(self, name: str) -> None:
-        dialog_for = {"open_file": open_files, "export_file": export_dataset}.get(name)
+        dialog_for = {"open_file": open_files, "export_file": export_dataset, "export_script": save_script}.get(name)
         if dialog_for:  # files are chosen in the system's dialogs, not in a form
             dialog_for(self)
             return

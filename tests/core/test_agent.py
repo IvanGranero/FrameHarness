@@ -27,7 +27,7 @@ def converse(app, steps, *, allow=True):
 def test_chat_opens_and_filters(app, csv_file):
     result, model, asked = converse(app, [
         call("open_file", {"path": str(csv_file)}),
-        call("filter_rows", {"dataset": "frames", "conditions": [{"column": "name", "op": "eq", "value": "alpha"}]}, "2"),
+        call("query", {"dataset": "frames", "filter": "pl.col('name') == 'alpha'"}, "2"),
         "Done."])
     assert result.text == "Done." and asked == ["open_file"]
     assert app.workspace.get("frames").frame()["id"].to_list() == [1, 3]
@@ -46,7 +46,7 @@ def test_no_values_reach_the_model(tmp_path):
     _, model, _ = converse(app, [
         call("describe_dataset", {"dataset": "frames"}, "1"),
         call("value_counts", {"dataset": "frames", "column": "who"}, "2"),
-        call("filter_rows", {"dataset": "frames", "conditions": [{"column": "who", "op": "regex", "value": "("}]}, "3"),
+        call("query", {"dataset": "frames", "filter": "pl.col('who').str.contains('(')"}, "3"),
         "Done."])
     sent = str(model.requests)
     assert "zanzibar" not in sent and "quokka" not in sent

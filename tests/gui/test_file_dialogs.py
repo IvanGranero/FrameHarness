@@ -42,3 +42,12 @@ def test_export_takes_the_format_from_the_file_type(app, make_window, monkeypatc
     window.open_form("export_file")
     settle(window)
     assert (tmp_path / "out.ndjson").read_text().startswith('{"id":1')
+
+
+def test_steps_are_saved_as_a_script(app, make_window, monkeypatch, tmp_path, csv_file):
+    app.run("open_file", {"path": str(csv_file), "name": "t"})
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a: (str(tmp_path / "mine"), a[3]))
+    window = make_window(app)
+    window.open_form("export_script")
+    settle(window)
+    assert "app.run('open_file'" in (tmp_path / "mine.py").read_text()
