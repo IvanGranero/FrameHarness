@@ -20,10 +20,23 @@ def apply(ctx, dataset, into, action, arguments, function, message) -> ActionRes
     return ActionResult(message, dataset=result.name)
 
 
-def filter_rows(ctx, dataset, conditions, match="all", into=None) -> ActionResult:
-    schema = ctx.workspace.get(dataset).schema()
-    parts = [condition_expr(schema, c["column"], c["op"], c.get("value"), c.get("values")) for c in conditions]
-    combined = pl.all_horizontal(parts) if match == "all" else pl.any_horizontal(parts)
+def _conditions(schema: pl.Schema, conditions, match: str) -> pl.Expr:
+    """``match`` joins the groups; inside a group the other way round applies, so "all" gives a and (b or c)."""
+    together, inside = (pl.all_horizontal, pl.any_horizontal) if match == "all" else (pl.any_horizontal,
+                                                                                    pl.all_horizontal)
+    groups: dict = {}
+    for index, c in enumerate(conditions):
+        expr = condition_expr(schema, c["column"], c["op"], c.get("value"), c.get("values"))
+        groups.setdefault(c.get("group") or index, []).append(expr)
+    return together([parts[0] if len(parts) == 1 else inside(parts) for parts in groups.values()])
+
+
+def filter_rows(ctx, dataset, conditions, match="all", count_only=False, into=None) -> ActionResult:
+    source = ctx.workspace.get(dataset)
+    combined = _conditions(source.schema(), conditions, match)
+    if count_only:
+        found = source.lazy().filter(combined).select(pl.len()).collect().item()
+        return ActionResult(f"{found:,} row(s) meet the conditions; nothing was changed")
     return apply(ctx, dataset, into, "filter_rows", {"conditions": conditions, "match": match},
                  lambda lf: lf.filter(combined), "Filtered rows")
 
@@ -59,18 +72,10 @@ def _any(parts: list[pl.Expr]) -> pl.Expr:
     return pl.any_horizontal([part.fill_null(False) for part in parts])
 
 
-def _search(schema: pl.Schema, names: list[str], text: str, lf: pl.LazyFrame) -> tuple[pl.Expr, int, str]:
-    """(condition, matching rows, how they matched). The text is looked for as written, ignoring case, and as bytes
-    in binary columns; only when that finds nothing is it tried as a pattern."""
-    names = [n for n in names if not schema[n].is_nested()]
-    if not names:
-        raise ActionError("None of the columns can be searched")
+def _text_conditions(schema: pl.Schema, names: list[str], text: str):
+    """(the text as written ignoring case, or as bytes; how to say so; the same names as texts)."""
     binary = [n for n in names if schema[n] == pl.Binary]
     texts = [latin1(n) if n in binary else pl.col(n).cast(pl.String) for n in names]
-
-    def count(condition: pl.Expr) -> int:
-        return lf.filter(condition).select(pl.len()).collect().item()
-
     needle = text.encode().decode("latin-1").lower()
     parts = [expr.str.to_lowercase().str.contains(text.lower() if n not in binary else needle, literal=True)
              for n, expr in zip(names, texts)]
@@ -79,27 +84,64 @@ def _search(schema: pl.Schema, names: list[str], text: str, lf: pl.LazyFrame) ->
     if raw is not None and binary:
         parts += [pl.col(n).bin.contains(raw) for n in binary]
         how = "the text or the bytes"
-    condition = _any(parts)
-    found = count(condition)
+    return _any(parts), how, texts
+
+
+def _search(schema: pl.Schema, names: list[str], text: str, lf: pl.LazyFrame,
+            joined: list[pl.DataFrame]) -> tuple[pl.Expr, int, str, set[int]]:
+    """(condition on a row, matching rows, how they matched, rows matched through a joined message). Only when the
+    text as written finds nothing is it tried as a pattern. ``joined`` holds payloads split over several rows."""
+    names = [n for n in names if not schema[n].is_nested()]
+    if not names:
+        raise ActionError("None of the columns can be searched")
+
+    def find(condition: pl.Expr, joined_condition) -> tuple[pl.Expr, int, set[int]]:
+        rows: set[int] = set()
+        for frame in joined:
+            rows.update(n for numbers in frame.filter(joined_condition)["rows"].to_list() for n in numbers)
+        direct = lf.with_row_index("_row").filter(condition | pl.col("_row").is_in(list(rows)))
+        return condition, direct.select(pl.len()).collect().item(), rows
+
+    condition, how, texts = _text_conditions(schema, names, text)
+    condition, found, rows = find(condition, _text_conditions(pl.Schema({"data": pl.Binary}), ["data"], text)[0])
     if not found and _is_pattern(text):
-        condition = _any([expr.str.contains(f"(?i){text}") for expr in texts])
-        found, how = count(condition), "it as a pattern"
-    return condition, found, how
+        pattern = _any([expr.str.contains(f"(?i){text}") for expr in texts])
+        condition, found, rows = find(pattern, latin1("data").str.contains(f"(?i){text}"))
+        how = "it as a pattern"
+    return condition, found, how, rows
 
 
-def search(ctx, dataset, text, columns=None, replace_previous=False, into=None) -> ActionResult:
+def search(ctx, dataset, text, columns=None, replace_previous=False, count_only=False, into=None) -> ActionResult:
     if not text:
         raise ActionError("Give something to search for")
     source = ctx.workspace.get(dataset)
-    if replace_previous and not into and source.steps and source.steps[-1].action == "search":
+    if replace_previous and not count_only and not into and source.steps and source.steps[-1].action == "search":
         ctx.workspace.undo(dataset)
     source = ctx.workspace.get(dataset)
     schema = source.schema()
-    condition, found, how = _search(schema, list(columns or schema), text, source.lazy())
+    names = list(columns or schema)
+    joined = []
+    # A live dataset loses old rows, so row numbers found now would not stay true.
+    if "data" in names and "data" in schema and not source.appendable:
+        for join in ctx.contributions("search_join").values():
+            frame = join(source.lazy())
+            if frame is not None and frame.height:
+                joined.append(frame)
+    condition, found, how, rows = _search(schema, names, text, source.lazy(), joined)
     message = f"{found:,} row(s) match {how}" if found else "No rows match"
+    if rows:
+        message += f"; {len(rows):,} of them are frames of a long message that matched when put together"
+    if count_only:
+        return ActionResult(message + "; nothing was changed")
+    numbers = list(rows)
+
+    def keep(lf):
+        if not numbers:
+            return lf.filter(condition)
+        return lf.with_row_index("_row").filter(condition | pl.col("_row").is_in(numbers)).drop("_row")
+
     return apply(ctx, dataset, into, "search",
-                 {"text": text, "columns": columns, "replace_previous": replace_previous},
-                 lambda lf: lf.filter(condition), message)
+                 {"text": text, "columns": columns, "replace_previous": replace_previous}, keep, message)
 
 
 def sort_rows(ctx, dataset, keys, replace_previous=False, into=None) -> ActionResult:
@@ -131,6 +173,7 @@ def register(api) -> None:
          Param("columns", "columns", "Columns to search; all when omitted", required=False),
          Param("replace_previous", "bool", "Take the place of a search made just before", required=False,
                default=False),
+         Param("count_only", "bool", "Only say how many rows match; change nothing", required=False, default=False),
          INTO),
         search, menu="Find"))
     api.add_action(Action(
@@ -163,8 +206,11 @@ def register(api) -> None:
              Param("column", "column", "Column"),
              Param("op", "enum", "Operator", choices=OPS),
              Param("value", "scalar", "Value to compare with; binary columns take hex", required=False),
-             Param("values", "scalars", "Values for 'in' and 'not_in'", required=False))),
-         Param("match", "enum", "Rows must meet all or any condition", required=False, default="all",
+             Param("values", "scalars", "Values for 'in' and 'not_in'", required=False),
+             Param("group", "str", "Conditions with the same group name are combined the other way than match: with "
+                   "match 'all' they are alternatives (or)", required=False))),
+         Param("match", "enum", "Rows must meet all or any condition (or group)", required=False, default="all",
                choices=("all", "any")),
+         Param("count_only", "bool", "Only say how many rows match; change nothing", required=False, default=False),
          INTO),
         filter_rows, menu="Data"))

@@ -41,7 +41,7 @@ def _first(data: bytes) -> tuple[int, bytes] | None:
 
 def reassemble(frames, check=lambda index: None):
     """(messages, incomplete, identifiers that used more than one frame) from (time, interface, can_id, extended, data)
-    rows in the order received. A message is (start, end, interface, can_id, extended, frame count, data)."""
+    rows in the order received. A message is (start, end, interface, can_id, extended, frame numbers, data)."""
     pending: dict[tuple, dict] = {}
     messages, segmented, incomplete = [], set(), 0
     for index, (time, interface, can_id, extended, data) in enumerate(frames):
@@ -53,13 +53,13 @@ def reassemble(frames, check=lambda index: None):
             payload = _single(data)
             if payload is not None:
                 incomplete += pending.pop(key, None) is not None
-                messages.append((index, (time, time, interface, can_id, extended, 1, payload)))
+                messages.append((index, (time, time, interface, can_id, extended, [index], payload)))
         elif kind == 1:
             first = _first(data)
             if first is not None:
                 incomplete += key in pending
                 pending[key] = {"at": index, "start": time, "last": time, "length": first[0],
-                                "data": bytearray(first[1]), "next": 1, "frames": 1}
+                                "data": bytearray(first[1]), "next": 1, "frames": [index]}
         elif kind == 2 and key in pending:
             state = pending[key]
             late = time is not None and state["last"] is not None and time - state["last"] > TIMEOUT_S
@@ -68,7 +68,8 @@ def reassemble(frames, check=lambda index: None):
                 incomplete += 1
                 continue
             state["data"] += data[1:]
-            state.update(last=time, next=(state["next"] + 1) % 16, frames=state["frames"] + 1)
+            state["frames"].append(index)
+            state.update(last=time, next=(state["next"] + 1) % 16)
             if len(state["data"]) >= state["length"]:
                 del pending[key]
                 segmented.add(key)
@@ -78,8 +79,11 @@ def reassemble(frames, check=lambda index: None):
     return [m for _, m in messages], incomplete + len(pending), segmented
 
 
-def _frames(lf: pl.LazyFrame) -> pl.DataFrame:
-    """The CAN frames of a CAN log or monitor dataset, or of a packet capture."""
+def _frames(lf: pl.LazyFrame, *, row_numbers: bool = False) -> pl.DataFrame:
+    """The CAN frames of a CAN log or monitor dataset, or of a packet capture. ``row_numbers`` adds, last, the row of
+    each frame in ``lf``."""
+    if row_numbers:
+        lf = lf.with_row_index("_row")
     schema = lf.collect_schema()
     if "data" in schema and "can_id" not in schema and {"identifier", "protocol"} <= set(schema):
         lf = lf.filter(pl.col("protocol").str.starts_with("CAN")).with_columns(
@@ -89,7 +93,22 @@ def _frames(lf: pl.LazyFrame) -> pl.DataFrame:
         raise ActionError("Not CAN frames: the dataset needs the columns can_id and data")
     defaults = {"time": pl.lit(None, pl.Float64), "interface": pl.lit(""), "extended": pl.col("can_id") > 0x7FF}
     columns = [pl.col(n) if n in schema else defaults[n].alias(n) for n in defaults]
-    return lf.select(*columns[:2], "can_id", columns[2], "data").collect()
+    return lf.select(*columns[:2], "can_id", columns[2], "data", *(["_row"] if row_numbers else [])).collect()
+
+
+def joined_payloads(lf: pl.LazyFrame) -> pl.DataFrame | None:
+    """For search: the payload of every message that was split, and the rows of ``lf`` that carried it."""
+    schema = lf.collect_schema()
+    if schema.get("data") != pl.Binary or not ("can_id" in schema and schema["can_id"].is_integer()
+                                               or {"identifier", "protocol"} <= set(schema)):
+        return None
+    if "protocol" in schema and lf.filter(pl.col("protocol") == "ISOTP").head(1).collect().height:
+        return None  # already put together
+    frames = _frames(lf, row_numbers=True)
+    numbers = frames["_row"].to_list()
+    messages, _, _ = reassemble(frames.drop("_row").iter_rows())
+    split = [(m[6], [numbers[i] for i in m[5]]) for m in messages if len(m[5]) > 1]
+    return pl.DataFrame(split, schema={"data": pl.Binary, "rows": pl.List(pl.UInt32)}, orient="row")
 
 
 def reassemble_isotp(ctx, dataset, ids=None, into=None) -> ActionResult:
@@ -109,8 +128,8 @@ def reassemble_isotp(ctx, dataset, ids=None, into=None) -> ActionResult:
     if not wanted:  # ordinary signal frames often look like single frames: keep only diagnostic-like identifiers
         segmented_ids = {(can_id, extended) for _, can_id, extended in segmented}
         messages = [m for m in messages if (m[3], m[4]) in segmented_ids or _diagnostic(m[3], m[4])]
-    rows = [(start, end, interface, f"0x{can_id:x}", can_id, extended, "ISOTP", count, len(data), data)
-            for start, end, interface, can_id, extended, count, data in messages]
+    rows = [(start, end, interface, f"0x{can_id:x}", can_id, extended, "ISOTP", len(numbers), len(data), data)
+            for start, end, interface, can_id, extended, numbers, data in messages]
     ctx.progress("")
     result = ctx.workspace.add(into or f"{dataset}_messages", pl.LazyFrame(rows, schema=SCHEMA, orient="row"))
     notes = [f"Put together {len(rows):,} ISO-TP messages into {result.name}"]

@@ -466,3 +466,6 @@ phase tick the boxes, note what was not verified, and commit the file with the c
   Done later: ISO-TP
   reassembly (normal addressing; not J1939 TP). Not done: search agent, investigation agent.
 - Fourteen tools are always offered. Search over reassembled ISO-TP messages is deferred to the search agent work.
+- No separate search agent (decided with the user). Step 1 for the investigation agent: search looks inside split
+  messages (contribution kind `search_join`; not on live datasets), `count_only` on search and filter_rows, condition
+  groups in filter_rows, `summarize_can_ids` and `compare_can_recordings`.

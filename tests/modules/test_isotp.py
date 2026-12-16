@@ -13,7 +13,7 @@ def test_a_split_name_becomes_searchable(app, tmp_path):
     frames = ["7A0#0322F197", "7A8#" + REPLY[0], "123#0511223344556677", "7A0#" + REPLY[1],
               *("7A8#" + data for data in REPLY[2:]), "7E8#0322F190"]
     log(app, tmp_path, frames)
-    assert app.run("search", {"dataset": "c", "text": "radio", "into": "none"}).message == "No rows match"
+    assert app.run("search", {"dataset": "c", "text": "radio", "count_only": True}).message.startswith("4 row")
     app.run("reassemble_isotp", {"dataset": "c", "into": "m"})
     rows = app.workspace.get("m").frame().to_dicts()
     # 0x7A0 and 0x123 are not diagnostic identifiers and sent nothing in pieces
