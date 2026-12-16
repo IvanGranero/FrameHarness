@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import glob
+
 import polars as pl
 
 from frameharness.core import Reader
@@ -20,7 +22,7 @@ def _parquet(path, options):
 
 
 def _ndjson(path, options):
-    return pl.scan_ndjson(path, infer_schema_length=10_000)
+    return pl.scan_ndjson(glob.escape(str(path)), infer_schema_length=10_000)  # [ ] in a name is not a pattern
 
 
 def _json(path, options):

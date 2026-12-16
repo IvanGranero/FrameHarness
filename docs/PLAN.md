@@ -422,7 +422,7 @@ phase tick the boxes, note what was not verified, and commit the file with the c
 - [x] Phase 3 GUI parity
 - [x] Phase 4 plot
 - [x] Phase 5a network
-- [ ] Phase 5b can
+- [x] Phase 5b can
 - [ ] Phase 6 contributors
 
 ## Notes and unverified items
@@ -448,4 +448,9 @@ phase tick the boxes, note what was not verified, and commit the file with the c
   truncated frames are not kept; pcapng export keeps frames, link type and times, not the file's other blocks.
   Decoders live in `network/protocols.py` and read the `data` column, so UDS also works on ISO-TP single frames
   (multi-frame messages are not reassembled). A capture-only warning (frames dropped) is shown when the task ends.
+- Phase 5b: **no CAN hardware or `vcan` was used** (none on this machine); the monitor was tested with a fake socket.
+  To try it: `sudo ip link add vcan0 type vcan && sudo ip link set vcan0 up`, start the monitor on `vcan0`, then
+  `cangen vcan0`. One pattern was added to the copied `parsing_patterns.json` for remote frames (`ID#R`). Readers can
+  now report a remark through `options["note"]` (in the `files` module; no core change).
+  `scripts/compare_pktanalyzer.py` on 83 inputs: every difference is one of the explained pktAnalyzer behaviours.
 

@@ -3,7 +3,7 @@ import gzip
 import polars as pl
 import pytest
 
-from frameharness.core import ActionError
+from frameharness.core import ActionError, App
 
 DATA = pl.DataFrame({"id": [1, 2], "name": ["a", "b,c"], "ratio": [0.5, None]})
 
@@ -47,3 +47,14 @@ def test_unreadable_or_unknown_files_add_nothing(app, tmp_path):
         with pytest.raises(Exception):  # noqa: B017
             app.run("open_file", {"path": str(tmp_path / name)})
     assert app.workspace.names() == []
+
+
+@pytest.mark.parametrize("suffix", ["csv", "tsv", "parquet", "json", "ndjson"])
+def test_brackets_in_a_file_name_are_not_a_pattern(tmp_path, suffix):
+    app = App()
+    for value, name in ((1, "x[1]"), (2, "x1")):
+        app.workspace.add("source", pl.LazyFrame({"a": [value]}))
+        app.run("export_file", {"dataset": "source", "path": str(tmp_path / f"{name}.{suffix}")})
+        app.run("remove_dataset", {"dataset": "source"})
+    opened = app.run("open_file", {"path": str(tmp_path / f"x[1].{suffix}")}).dataset
+    assert app.workspace.get(opened).frame()["a"].to_list() == [1]

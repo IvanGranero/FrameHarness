@@ -32,11 +32,13 @@ def open_file(ctx, path, format=None, name=None) -> ActionResult:
         raise ActionError(f"There is no file {source}")
     reader = _pick(ctx.readers, source, format, "Readers")
     ctx.progress(f"Reading {source.name}")
-    frame = reader.read(source, {"progress": ctx.progress})
+    notes: list[str] = []  # a reader's remarks, for example about lines it skipped; never cell values
+    frame = reader.read(source, {"progress": ctx.progress, "note": notes.append})
     frame.select(pl.len()).collect()  # a file that cannot be read is not added
     dataset = ctx.workspace.add(name or source.name.split(".")[0], frame)
     ctx.progress("")
-    return ActionResult(f"Opened {source.name} as {dataset.name}", dataset=dataset.name)
+    message = "; ".join([f"Opened {source.name} as {dataset.name}", *notes])
+    return ActionResult(message, dataset=dataset.name)
 
 
 def export_file(ctx, dataset, path, format=None, overwrite=False) -> ActionResult:
