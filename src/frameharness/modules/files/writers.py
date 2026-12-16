@@ -50,10 +50,10 @@ def _excel(frame, path):
 
 
 WRITERS = (
-    Writer("csv", (".csv", ".csv.gz"), _delimited(",")),
-    Writer("tsv", (".tsv", ".tab", ".tsv.gz"), _delimited("\t")),
-    Writer("parquet", (".parquet", ".pq"), _parquet),
-    Writer("json", (".json",), _json),
-    Writer("ndjson", (".ndjson", ".jsonl"), _ndjson),
-    Writer("excel", (".xlsx",), _excel),
+    Writer("csv", (".csv", ".csv.gz"), _delimited(","), "CSV"),
+    Writer("tsv", (".tsv", ".tab", ".tsv.gz"), _delimited("\t"), "Tab separated"),
+    Writer("parquet", (".parquet", ".pq"), _parquet, "Parquet"),
+    Writer("json", (".json",), _json, "JSON"),
+    Writer("ndjson", (".ndjson", ".jsonl"), _ndjson, "JSON lines"),
+    Writer("excel", (".xlsx",), _excel, "Excel"),
 )

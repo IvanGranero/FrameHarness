@@ -73,5 +73,6 @@ def write_pcapng(lf: pl.LazyFrame, path: Path) -> None:
             writer._write_packet(raw, linktype=linktype, sec=seconds, usec=micros, caplen=len(raw), wirelen=len(raw))
 
 
-READERS = (Reader("pcap", (".pcap", ".pcapng", ".cap", ".pcap.gz", ".pcapng.gz"), read),)
-WRITERS = (Writer("pcap", (".pcap", ".cap"), write_pcap), Writer("pcapng", (".pcapng",), write_pcapng))
+READERS = (Reader("pcap", (".pcap", ".pcapng", ".cap", ".pcap.gz", ".pcapng.gz"), read, "Packet captures"),)
+WRITERS = (Writer("pcap", (".pcap", ".cap"), write_pcap, "Packet capture, pcap"),
+           Writer("pcapng", (".pcapng",), write_pcapng, "Packet capture, pcapng"))

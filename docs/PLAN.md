@@ -475,3 +475,5 @@ phase tick the boxes, note what was not verified, and commit the file with the c
   dataset hand-over and the result). Its sandbox mounts the app's Python itself.
 - Filter list takes several values (`filter_value` has `values`, `nulls`). Contribution kind `column_format` lets a
   module say how a whole-number column is written; `can` shows `can_id` in hex (display only).
+- Open and Export use the system file dialogs (`gui/file_dialogs.py`), no form; `Reader`/`Writer` have a `title` for
+  the file-type list. The last folder is remembered.

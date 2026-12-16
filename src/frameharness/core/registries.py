@@ -19,6 +19,7 @@ class Reader:
     name: str
     extensions: tuple[str, ...]
     read: Callable[[Path, Mapping[str, Any]], pl.LazyFrame]
+    title: str = ""  # as file dialogs list it
 
 
 @dataclass(frozen=True)
@@ -26,6 +27,7 @@ class Writer:
     name: str
     extensions: tuple[str, ...]
     write: Callable[[pl.LazyFrame, Path], None]
+    title: str = ""
 
 
 @dataclass(frozen=True)

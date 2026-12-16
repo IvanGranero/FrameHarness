@@ -54,7 +54,7 @@ dataset column columns path enum strings scalars objects`. Arguments are checked
 - Never `eval` or `exec` user or model text.
 - Long work: call `ctx.progress(...)` or `ctx.check_cancelled()` so Stop can end it.
 
-**Readers and writers.** `read(path, options)` returns a `LazyFrame`; `options["progress"](text)` reports progress
+**Readers and writers.** Give each a `title` ("CAN logs"): file dialogs list it. `read(path, options)` returns a `LazyFrame`; `options["progress"](text)` reports progress
 and `options["note"](text)` adds a remark to the result (no cell values). `write(lazy_frame, path)` writes the file.
 `path` is a temporary name with the same extension.
 

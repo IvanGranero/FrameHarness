@@ -97,5 +97,5 @@ def write(lf: pl.LazyFrame, path: Path) -> None:
             out.write(line(*row))
 
 
-READERS = (Reader("canlog", (".log", ".candump", ".log.gz"), read),)
-WRITERS = (Writer("canlog", (".log", ".candump"), write),)
+READERS = (Reader("canlog", (".log", ".candump", ".log.gz"), read, "CAN logs"),)
+WRITERS = (Writer("canlog", (".log", ".candump"), write, "CAN log"),)

@@ -71,7 +71,7 @@ def decode_dbc(ctx, dataset, path, into=None) -> ActionResult:
 
 
 def register(api) -> None:
-    api.add_reader(Reader("dbc", (".dbc",), read))
+    api.add_reader(Reader("dbc", (".dbc",), read, "DBC databases"))
     api.add_action(Action(
         "decode_dbc", "Decode with DBC",
         "Decode CAN frames with a DBC file into one row per signal value, with the message name and sending module.",

@@ -34,10 +34,10 @@ def _excel(path, options):
 
 
 READERS = (
-    Reader("csv", (".csv", ".csv.gz"), _csv),
-    Reader("tsv", (".tsv", ".tab", ".tsv.gz"), _tsv),
-    Reader("parquet", (".parquet", ".pq"), _parquet),
-    Reader("json", (".json",), _json),
-    Reader("ndjson", (".ndjson", ".jsonl"), _ndjson),
-    Reader("excel", (".xlsx", ".xlsm", ".xls"), _excel),
+    Reader("csv", (".csv", ".csv.gz"), _csv, "CSV"),
+    Reader("tsv", (".tsv", ".tab", ".tsv.gz"), _tsv, "Tab separated"),
+    Reader("parquet", (".parquet", ".pq"), _parquet, "Parquet"),
+    Reader("json", (".json",), _json, "JSON"),
+    Reader("ndjson", (".ndjson", ".jsonl"), _ndjson, "JSON lines"),
+    Reader("excel", (".xlsx", ".xlsm", ".xls"), _excel, "Excel"),
 )

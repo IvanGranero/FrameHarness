@@ -66,6 +66,8 @@ Shortcuts: Ctrl+K commands, Ctrl+O open, Ctrl+L chat, Ctrl+Z / Ctrl+Shift+Z undo
 - **Bytes as text**: a column of bytes is shown with an ASCII view beside it (dots for unprintable bytes), unless it
   holds no readable character. Right-click its header to hide the view or add it as a real column; on hex text, to
   read it as hex. CAN data saved as hex text is read as bytes when the file is opened.
+- **File → Open** takes one or several files; the format follows the extension and is asked only when that does not say.
+  **File → Export** saves the active dataset as the file type you choose.
 - **Filter list**: click a value, Ctrl+click to add or remove values, Shift+click for a range.
 - CAN identifiers are shown in hex; the data and exported files keep them as numbers.
 - **What is on the bus** (Data menu): summarise each identifier, or compare two recordings to see what changed, for
