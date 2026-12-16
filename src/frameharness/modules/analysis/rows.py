@@ -66,10 +66,13 @@ def search(ctx, dataset, text, mode="text", columns=None, into=None) -> ActionRe
                  lambda lf: lf.filter(found), "Searched")
 
 
-def sort_rows(ctx, dataset, keys, into=None) -> ActionResult:
+def sort_rows(ctx, dataset, keys, replace_previous=False, into=None) -> ActionResult:
+    steps = ctx.workspace.get(dataset).steps
+    if replace_previous and not into and steps and steps[-1].action == "sort_rows":
+        ctx.workspace.undo(dataset)
     by = [k["column"] for k in keys]
     descending = [k.get("descending", False) for k in keys]
-    return apply(ctx, dataset, into, "sort_rows", {"keys": keys},
+    return apply(ctx, dataset, into, "sort_rows", {"keys": keys, "replace_previous": replace_previous},
                  lambda lf: lf.sort(by, descending=descending, nulls_last=True, maintain_order=True), "Sorted")
 
 
@@ -97,7 +100,9 @@ def register(api) -> None:
         "sort_rows", "Sort rows", "Sort by one or more columns.",
         (DATASET, Param("keys", "objects", "Sort keys, the first one first", fields=(
             Param("column", "column", "Column"),
-            Param("descending", "bool", "Largest first", required=False, default=False))), INTO),
+            Param("descending", "bool", "Largest first", required=False, default=False))),
+         Param("replace_previous", "bool", "Take the place of a sort made just before", required=False, default=False),
+         INTO),
         sort_rows, menu="Data"))
     api.add_action(Action(
         "deduplicate", "Remove duplicates", "Keep one row of each set of equal rows.",

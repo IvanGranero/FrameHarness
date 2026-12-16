@@ -5,11 +5,13 @@ from __future__ import annotations
 import json
 import logging
 import threading
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 from pyharness import AgentRun, Compaction, LLMClient, Model, Policy, Session, TokenPricing, Tool, load_catalog
 from pyharness.harness import Approver
+from pyharness.usage import TokenTracker
 
 from .app import App
 from .preview import error_text, render
@@ -62,6 +64,7 @@ class ChatAgent:
     def __init__(self, app: App, model: Model, *, approve: Approver, pricing: TokenPricing | None = None,
                  policy: Policy | None = None, transcript: str | Path | None = None) -> None:
         self.app = app
+        self._pricing = pricing
         self._cancel = threading.Event()
         self._run: AgentRun | None = None
         system = "\n\n".join([SYSTEM, *app.registry.prompts])
@@ -70,6 +73,14 @@ class ChatAgent:
             approve=approve, transcript=transcript, compaction=Compaction(max_tokens=60_000),
             unavailable=self._unavailable,
         )
+
+    def cost(self, usage: Mapping[str, Any]) -> float:
+        """What one ``usage`` event cost in USD, 0 without prices."""
+        if self._pricing is None:
+            return 0.0
+        tracker = TokenTracker()
+        tracker.register_model("chat", self._pricing)
+        return tracker.estimate_usage_cost(usage, model_name="chat")
 
     def _unavailable(self) -> dict[str, str]:
         if self.app.settings.send_cell_values:

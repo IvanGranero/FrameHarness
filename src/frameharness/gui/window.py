@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from pathlib import Path
 from typing import Any
 
-from PyQt6.QtCore import QObject, QSettings, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QObject, QSettings, Qt, QTimer, QUrl, pyqtSignal
+from PyQt6.QtGui import QDesktopServices, QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
     QLabel, QMainWindow, QMenu, QMessageBox, QSplitter, QTabBar, QTableView, QTabWidget, QVBoxLayout, QWidget,
 )
@@ -14,12 +16,16 @@ from frameharness.core import App
 
 from . import theme
 from .chat_panel import ChatPanel
+from .command_palette import Command, CommandPalette
 from .extension import PanelHost
 from .forms import ActionDialog
 from .history_view import HistoryView
+from .settings_dialog import SettingsDialog
+from .status_bar import StatusBar
 from .table_model import DatasetModel
-from .widget_behavior import configure_status_label, configure_table, fit_table_columns, set_status_text
+from .widget_behavior import configure_table, fit_table_columns, set_status_text
 from .workers import Jobs
+from .zoom import WindowZoom
 
 
 class _Events(QObject):
@@ -98,24 +104,34 @@ class MainWindow(QMainWindow):
         self._events = _Events(self)
         self._events.happened.connect(self._on_event)
         self._unsubscribe = app.subscribe(self._events.happened.emit)
+        self.table.horizontalHeader().sectionClicked.connect(self._sort_by)
+        self.table.horizontalHeader().setSectionsClickable("sort_rows" in app.registry.actions)
         self._sync_tabs()
+        self.zoom = WindowZoom(self, settings)
+
+    def _sort_by(self, section: int) -> None:
+        dataset = self.model.dataset
+        if dataset is None or "sort_rows" not in self.app.registry.actions:
+            return
+        column = self.model.headerData(section, Qt.Orientation.Horizontal)
+        last = dataset.steps[-1] if dataset.steps and dataset.steps[-1].action == "sort_rows" else None
+        descending = bool(last) and last.arguments["keys"] == [{"column": column, "descending": False}]
+        self.run_action("sort_rows", {"dataset": dataset.name, "replace_previous": True,
+                                      "keys": [{"column": column, "descending": descending}]})
 
     # -- building ----------------------------------------------------------
 
     def _build_status(self) -> None:
-        bar = self.statusBar()
-        self.message = QLabel()
-        configure_status_label(self.message)
-        bar.addWidget(self.message, 1)
-        self.counts = QLabel()
-        bar.addPermanentWidget(self.counts)
-        if self.app.failures:
-            failed = QLabel(f"⚠ {len(self.app.failures)} module(s) failed")
-            failed.setStyleSheet(f"color: {theme.WARNING};")
-            failed.setTextFormat(Qt.TextFormat.PlainText)
-            failed.setToolTip("\n".join(f"{f.name}: {f.error}" for f in self.app.failures))
-            failed.setObjectName("moduleFailures")
-            bar.addPermanentWidget(failed)
+        self.status = StatusBar()
+        self.message = self.status.message
+        self.statusBar().addWidget(self.status, 1)
+        self.status.show_failures(self.app.failures)
+        self.status.stop.clicked.connect(self.chat.stop)
+        self.status.approvals.clicked.connect(self.chat.focus_approval)
+        self.status.task_stopped.connect(lambda name: self.jobs.submit(lambda: self.app.stop_task(name)))
+        self.chat.spent.connect(self.status.show_cost)
+        self.chat.pending_approvals.connect(self.status.show_approvals)
+        self.chat.busy_changed.connect(self.status.stop.setEnabled)
 
     def _build_menus(self) -> None:
         menus: dict[str, QMenu] = {}
@@ -134,8 +150,56 @@ class MainWindow(QMainWindow):
                 item.triggered.connect(lambda _checked=False, name=action.name: self.open_form(name))
                 self.menu_actions[action.name] = item
         menu("File").addSeparator()
+        menu("File").addAction("Settings…").triggered.connect(self.open_settings)
         menu("File").addAction("Quit").triggered.connect(self.close)
+        menu("View").addAction("Commands…").triggered.connect(self.open_palette)
+        for label, step in (("Zoom in", 1), ("Zoom out", -1), ("Reset zoom", 0)):
+            menu("View").addAction(label).triggered.connect(lambda _checked=False, s=step: self._zoom(s))
+        menu("Help").addAction("User guide").triggered.connect(self._user_guide)
         menu("Help").addAction("About").triggered.connect(self._about)
+        for keys, run in (("Ctrl+K", self.open_palette), ("Ctrl+L", self.chat.focus_input), ("Ctrl+,", self.open_settings),
+                          ("Ctrl+O", lambda: self._if_action("open_file")), ("Ctrl+Z", lambda: self._history("undo")),
+                          ("Ctrl+Shift+Z", lambda: self._history("redo"))):
+            QShortcut(QKeySequence(keys), self).activated.connect(run)
+
+    def _if_action(self, name: str) -> None:
+        if name in self.app.registry.actions:
+            self.open_form(name)
+
+    def _history(self, name: str) -> None:
+        dataset = self.model.dataset
+        if dataset is not None and (dataset.steps if name == "undo" else dataset.redo):
+            self.run_action(name, {"dataset": dataset.name})
+
+    def _zoom(self, step: int) -> None:
+        {1: self.zoom.zoom_in, -1: self.zoom.zoom_out, 0: self.zoom.reset}[step]()
+
+    def _user_guide(self) -> None:
+        guide = Path(__file__).resolve().parents[3] / "README.md"
+        if guide.is_file():
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(guide)))
+        else:
+            self.show_message("The user guide is README.md in the FrameHarness source")
+
+    def commands(self) -> list[Command]:
+        """Every menu command, for the palette."""
+        found = []
+        pending = [a.menu() for a in self.menuBar().actions()]
+        while pending:
+            menu = pending.pop(0)
+            for item in menu.actions():
+                if item.menu() is not None:
+                    pending.append(item.menu())
+                elif not item.isSeparator() and item.text() != "Commands…":
+                    found.append(Command(item.text(), item.trigger, available=item.isEnabled()))
+        return found
+
+    def open_palette(self) -> None:
+        self._palette = CommandPalette(self.commands(), self)
+        self._palette.open()
+
+    def open_settings(self) -> None:
+        SettingsDialog(self).exec()
 
     def _build_panels(self) -> None:
         for spec in self.app.registry.panels.values():
@@ -241,10 +305,9 @@ class MainWindow(QMainWindow):
         dataset = self.model.dataset
         self.history.show_dataset(dataset)
         if dataset is None:
-            self.counts.setText("No dataset")
-            return
-        steps = len(dataset.steps)
-        self.counts.setText(f"{self.model.rowCount():,} rows · {self.model.columnCount()} columns · {steps} step(s)")
+            self.status.show_counts(None)
+        else:
+            self.status.show_counts((self.model.rowCount(), self.model.source_rows, self.model.columnCount()))
 
     def _on_event(self, event) -> None:
         data = event.data
@@ -268,6 +331,7 @@ class MainWindow(QMainWindow):
         elif event.kind == "progress":
             self.show_message(data["message"])
         elif event.kind == "tasks":
+            self.status.show_tasks(self.app.tasks())
             if data.get("error"):
                 self.show_error(f"{data['finished']}: {data['error']}")
             else:

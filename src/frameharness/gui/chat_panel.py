@@ -9,7 +9,7 @@ import uuid
 from collections.abc import Callable
 from typing import Any
 
-from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
 from frameharness.core.agent import ChatAgent
@@ -28,7 +28,9 @@ class ChatPanel(QFrame):
     _asked = pyqtSignal(object)
     _answered = pyqtSignal(str, str)
     _finished = pyqtSignal(str)
-    usage = pyqtSignal(object)  # the usage record of one model request
+    spent = pyqtSignal(float)  # USD of this session so far
+    pending_approvals = pyqtSignal(int)
+    busy_changed = pyqtSignal(bool)
 
     def __init__(self, app, make_agent: Callable[..., ChatAgent] | None, unavailable: str,
                  active_dataset: Callable[[], str], parent=None) -> None:
@@ -44,6 +46,7 @@ class ChatPanel(QFrame):
         self._titles: dict[str, str] = {}
         self._queue: list[str] = []
         self.busy = False
+        self.total_usd = 0.0
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 14, 14, 14)
@@ -101,6 +104,7 @@ class ChatPanel(QFrame):
     def _start(self, text: str) -> None:
         self.busy = True
         self.stop_button.setEnabled(True)
+        self.busy_changed.emit(True)
         self.view.add_user(text)
         self.view.show_thinking()
         self.loop.submit(self._turn(text, self._active()))
@@ -155,10 +159,12 @@ class ChatPanel(QFrame):
     def _show_approval(self, request: ApprovalRequest) -> None:
         self._titles[request.token] = request.title
         self.cards.add(request)
+        self.pending_approvals.emit(len(self.cards.cards))
         self.view.add_note(f"Waiting for your approval: {request.title}")
 
     def _close_approval(self, token: str, outcome: str) -> None:
         self.cards.close_request(token)
+        self.pending_approvals.emit(len(self.cards.cards))
         self.view.add_note(f"{self._titles.pop(token, 'Request')} → {outcome}")
 
     def _show_event(self, kind: str, data: dict[str, Any]) -> None:
@@ -179,8 +185,9 @@ class ChatPanel(QFrame):
         elif kind == "text":
             self.view.clear_thinking()
             self.view.add_agent(data.get("text", ""))
-        elif kind == "usage":
-            self.usage.emit(data)
+        elif kind == "usage" and self._agent is not None:
+            self.total_usd += self._agent.cost(data)
+            self.spent.emit(self.total_usd)
 
     def _turn_finished(self, outcome: str) -> None:
         self.view.clear_thinking()
@@ -190,16 +197,35 @@ class ChatPanel(QFrame):
             self.view.add_error(outcome)
         self.busy = False
         self.stop_button.setEnabled(False)
+        self.busy_changed.emit(False)
         if self._queue:
             text = self._queue.pop(0)
             self._show_queue()
             self._start(text)
 
+    def new_conversation(self) -> None:
+        """Forget the agent: the next message starts over with the current settings."""
+        if not self.busy and self._agent is not None:
+            self._close_client()
+            self._agent = None
+            self.view.add_note("Settings changed: a new conversation starts with the next message.")
+
+    def focus_input(self) -> None:
+        self.input.setFocus(Qt.FocusReason.ShortcutFocusReason)
+
+    def focus_approval(self) -> None:
+        card = next(iter(self.cards.cards.values()), None)
+        if card is not None:
+            card.findChild(QPushButton).setFocus(Qt.FocusReason.ShortcutFocusReason)
+
+    def _close_client(self) -> None:
+        client = getattr(self._agent.session, "model", None) if self._agent else None
+        if client is not None and hasattr(client, "aclose"):
+            self.loop.submit(client.aclose()).result(timeout=10)
+
     def shutdown(self) -> None:
         if self.loop is not None:
             self.stop()
-            client = getattr(self._agent.session, "model", None) if self._agent else None
-            if client is not None and hasattr(client, "aclose"):
-                self.loop.submit(client.aclose()).result(timeout=10)
+            self._close_client()
             self.loop.close()
             self.loop = None

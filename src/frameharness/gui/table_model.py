@@ -35,6 +35,7 @@ class DatasetModel(QAbstractTableModel):
         self.dataset = None
         self._columns: list[tuple[str, str]] = []
         self._rows = 0
+        self.source_rows = 0
         self._pages: OrderedDict[int, list[tuple]] = OrderedDict()
         self._asked: set[int] = set()
         self._generation = 0
@@ -48,12 +49,13 @@ class DatasetModel(QAbstractTableModel):
         self._generation += 1
         generation, dataset = self._generation, self.dataset
         if dataset is None:
-            self._replace([], 0)
+            self._replace([], 0, 0)
             return
 
         def work():
             schema = dataset.schema()
-            return [(name, str(dtype)) for name, dtype in schema.items()], dataset.row_count()
+            columns = [(name, str(dtype)) for name, dtype in schema.items()]
+            return columns, dataset.row_count(), dataset.source_rows()
 
         def done(result):
             if generation == self._generation:
@@ -61,8 +63,9 @@ class DatasetModel(QAbstractTableModel):
 
         self._jobs.submit(work, done, lambda exc: self.failed.emit(str(exc)))
 
-    def _replace(self, columns, rows) -> None:
+    def _replace(self, columns, rows, source_rows) -> None:
         self.beginResetModel()
+        self.source_rows = source_rows
         self._columns, self._rows = columns, min(rows, MAX_ROWS)
         self._pages.clear()
         self._asked.clear()
@@ -83,6 +86,7 @@ class DatasetModel(QAbstractTableModel):
             self._pages.clear()
             self.endRemoveRows()
         total = min(self.dataset.row_count(), MAX_ROWS)
+        self.source_rows = self.dataset.source_rows()
         if total > self._rows:
             self.beginInsertRows(QModelIndex(), self._rows, total - 1)
             self._pages.pop(self._rows // PAGE, None)

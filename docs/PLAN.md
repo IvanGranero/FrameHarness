@@ -419,7 +419,7 @@ phase tick the boxes, note what was not verified, and commit the file with the c
 - [x] Phase 0 scaffold
 - [x] Phase 1 thin slice
 - [x] Phase 2 files, analysis, history, export
-- [ ] Phase 3 GUI parity
+- [x] Phase 3 GUI parity
 - [ ] Phase 4 plot
 - [ ] Phase 5a network
 - [ ] Phase 5b can
@@ -434,3 +434,7 @@ phase tick the boxes, note what was not verified, and commit the file with the c
 - Not verified: a click-through on a real display, a live model call.
 - Phase 2: dataset tabs live in `window.py`; there is no `dataset_tabs.py`. SQL and expression guards were checked
   with a positive control (with file reads allowed, the same query reads the file).
+- Phase 3: no `left_panel.py`; `window.py` holds the layout. The SQL bar is a second `analysis` panel (bottom, "SQL").
+  Turning modules off, or choosing a first model while chat is off, applies after a restart. Looked at only in an
+  offscreen screenshot: not clicked through on a real display, and cost display not seen with a live model.
+

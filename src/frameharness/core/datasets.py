@@ -59,6 +59,7 @@ class Dataset:
         self._rows: pl.DataFrame | None = None  # the appended rows of an appendable dataset
         self._cache: tuple[int, pl.DataFrame] | None = None
         self._count: tuple[int, int] | None = None
+        self._source: tuple[int, int] | None = None
         self._lock = threading.RLock()
 
     def _snapshot(self, steps: int | None = None) -> tuple[int, pl.LazyFrame]:
@@ -84,6 +85,17 @@ class Dataset:
         with self._lock:
             if version == self.version:
                 self._count = (version, count)
+        return count
+
+    def source_rows(self) -> int:
+        """How many rows there were before any step."""
+        with self._lock:
+            key = self.version if self.appendable else 0
+            if self._source and self._source[0] == key:
+                return self._source[1]
+        count = self.lazy(0).select(pl.len()).collect().item()
+        with self._lock:
+            self._source = (key, count)
         return count
 
     def frame(self) -> pl.DataFrame:

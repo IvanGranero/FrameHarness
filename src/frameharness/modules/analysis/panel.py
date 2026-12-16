@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import polars as pl
 from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtWidgets import QComboBox, QLabel, QListWidget, QListWidgetItem, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import (
+    QComboBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout, QWidget,
+)
 
 from frameharness.gui.extension import PanelHost
 
@@ -115,3 +117,33 @@ class FilterPanel(QWidget):
         if chosen[0] is not None:
             arguments["value"] = chosen[0]
         self.host.run_action("filter_value", arguments, on_done=lambda _r: None)
+
+
+class SqlBar(QWidget):
+    """One read-only query over the datasets; the result is a new dataset."""
+
+    def __init__(self, host: PanelHost) -> None:
+        super().__init__()
+        self.host = host
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(6, 6, 6, 6)
+        row = QHBoxLayout()
+        self.query = QLineEdit()
+        self.query.setPlaceholderText("SELECT … FROM a_dataset")
+        self.query.setAccessibleName("SQL query")
+        run = QPushButton("Run")
+        row.addWidget(self.query, 1)
+        row.addWidget(run)
+        layout.addLayout(row)
+        layout.addStretch(1)
+        run.clicked.connect(self.run)
+        self.query.returnPressed.connect(self.run)
+
+    def run(self) -> None:
+        query = self.query.text().strip()
+        if not query:
+            return
+        taken, number = set(self.host.dataset_names()), 1
+        while f"query_{number}" in taken:
+            number += 1
+        self.host.run_action("sql", {"query": query, "into": f"query_{number}"}, on_done=lambda _result: None)

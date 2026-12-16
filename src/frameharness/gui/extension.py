@@ -37,6 +37,9 @@ class PanelHost(QObject):
         """The dataset object, to read from. Change data only through actions."""
         return self._window.app.workspace.get(name)
 
+    def dataset_names(self) -> list[str]:
+        return self._window.app.workspace.names()
+
     def selected_row(self) -> Mapping[str, Any] | None:
         return self._window.selected_row()
 

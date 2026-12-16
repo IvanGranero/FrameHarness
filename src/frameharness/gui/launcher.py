@@ -5,13 +5,14 @@ from __future__ import annotations
 import logging
 import os
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 from PyQt6.QtCore import QSettings
 from PyQt6.QtWidgets import QApplication
 
 from frameharness.core import App, CoreSettings
-from frameharness.core.agent import ChatAgent, build_client
+from frameharness.core.agent import DEFAULT_POLICY, ChatAgent, build_client
 
 from .window import MainWindow
 
@@ -25,16 +26,21 @@ def models_path() -> Path | None:
 def agent_factory(app: App, settings: QSettings):
     """``(make_agent, "")``, or ``(None, why chat is off)``. Keys come from the environment only."""
     path = models_path()
-    reference = os.environ.get("FRAMEHARNESS_MODEL") or settings.value("chat/model", "", type=str)
     key = os.environ.get("FRAMEHARNESS_API_KEY", "")
-    missing = [what for what, value in (("a models.json", path), ("FRAMEHARNESS_MODEL", reference),
-                                        ("FRAMEHARNESS_API_KEY", key)) if not value]
+
+    def reference() -> str:
+        return os.environ.get("FRAMEHARNESS_MODEL") or settings.value("chat/model", "", type=str)
+
+    missing = [what for what, value in (("a models.json", path), ("FRAMEHARNESS_MODEL (or a model in Settings, then "
+               "restart)", reference()), ("FRAMEHARNESS_API_KEY", key)) if not value]
     if missing:
         return None, f"Chat is off: set {', '.join(missing)}. Everything else works."
 
     def make_agent(approve):
-        client, pricing = build_client(path, reference, key)
-        return ChatAgent(app, client, approve=approve, pricing=pricing)
+        client, pricing = build_client(path, reference(), key)
+        limit = settings.value("chat/maxUsd", 0.0, type=float)
+        policy = replace(DEFAULT_POLICY, max_usd=limit or None)
+        return ChatAgent(app, client, approve=approve, pricing=pricing, policy=policy)
 
     return make_agent, ""
 
