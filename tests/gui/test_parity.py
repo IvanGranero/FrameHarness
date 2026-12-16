@@ -136,3 +136,12 @@ def test_stop_during_a_slow_tool_commits_nothing(app, make_window, qapp):
     release.set()
     time.sleep(0.3)
     assert app.workspace.get("t").steps == () and not window.chat.busy
+
+
+def test_plot_panel_shows_a_plot_from_any_caller(app, make_window):
+    window = make_window(app)
+    open_frame(window, app, pl.DataFrame({"n": [1, 2, 3]}))
+    app.run("plot", {"dataset": "t", "kind": "line", "y": ["n"]}, origin="model")
+    panel = window.panels["plot"]
+    assert panel.figure.axes and window.bottom.currentWidget() is panel
+    assert window.center_split.sizes()[1] >= window.center_split.sizes()[0] * 0.6

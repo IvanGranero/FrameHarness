@@ -221,6 +221,12 @@ class MainWindow(QMainWindow):
         for tabs in (self.side, self.bottom):
             if tabs.indexOf(widget) >= 0:
                 tabs.setCurrentWidget(widget)
+        spec = self.app.registry.panels.get(panel_id)
+        if spec is not None and spec.area == "tab":  # wants room: give it at least half of the height
+            table, below = self.center_split.sizes()
+            if below < table:
+                half = (table + below) // 2
+                self.center_split.setSizes([table + below - half, half])
 
     def _about(self) -> None:
         QMessageBox.about(self, "About FrameHarness",

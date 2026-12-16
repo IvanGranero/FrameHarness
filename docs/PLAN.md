@@ -420,7 +420,7 @@ phase tick the boxes, note what was not verified, and commit the file with the c
 - [x] Phase 1 thin slice
 - [x] Phase 2 files, analysis, history, export
 - [x] Phase 3 GUI parity
-- [ ] Phase 4 plot
+- [x] Phase 4 plot
 - [ ] Phase 5a network
 - [ ] Phase 5b can
 - [ ] Phase 6 contributors
@@ -438,3 +438,7 @@ phase tick the boxes, note what was not verified, and commit the file with the c
   Turning modules off, or choosing a first model while chat is off, applies after a restart. Looked at only in an
   offscreen screenshot: not clicked through on a real display, and cost display not seen with a live model.
 
+- Phase 4: pie charts stop at 7 slices plus "other" (not 50), so that no two slices share a colour; line and stack take
+  at most 8 y columns, scatter 3. `export_plot` saves a light version of the latest plot. Matplotlib toolbar gives
+  pan, zoom and pointer values; there are no custom tooltips. Panels with area "tab" sit in the bottom tabs and are
+  given half the height when shown.

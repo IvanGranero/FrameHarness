@@ -28,6 +28,7 @@ frameharness = "frameharness.gui.launcher:main"
 [project.entry-points."frameharness.modules"]
 files = "frameharness.modules.files:register"
 analysis = "frameharness.modules.analysis:register"
+plot = "frameharness.modules.plot:register"
 
 [tool.setuptools.packages.find]
 where = ["src"]
