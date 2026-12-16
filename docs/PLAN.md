@@ -416,8 +416,8 @@ phase tick the boxes, note what was not verified, and commit the file with the c
 
 ## Progress
 
-- [ ] Phase 0 scaffold
-- [ ] Phase 1 thin slice
+- [x] Phase 0 scaffold
+- [x] Phase 1 thin slice
 - [ ] Phase 2 files, analysis, history, export
 - [ ] Phase 3 GUI parity
 - [ ] Phase 4 plot
@@ -426,3 +426,9 @@ phase tick the boxes, note what was not verified, and commit the file with the c
 - [ ] Phase 6 contributors
 
 ## Notes and unverified items
+
+- Phase 1: `Param.hidden_from_model` was not needed and is not there. Added: `Param` kinds `scalar`/`scalars`,
+  `Action.needs_cell_values`, `Dataset.lazy(steps=)`, the `filter_value` action (the quick filter the panel uses).
+  The plan's "hide dataset actions while nothing is loaded" was dropped: PyHarness asks `unavailable` once per turn,
+  so a file opened during a turn could not be worked on in it.
+- Not verified: a click-through on a real display, a live model call.

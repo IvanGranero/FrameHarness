@@ -1,0 +1,78 @@
+import time
+
+from PyQt6.QtWidgets import QComboBox, QLineEdit, QWidget
+
+from frameharness.gui.forms import ActionDialog
+
+
+def test_form_filters_like_the_action(app, csv_file, make_window, qapp):
+    window = make_window(app)
+    window.run_action("open_file", {"path": str(csv_file)})
+    window.jobs.wait_idle()
+    assert window.model.rowCount() == 4 and window.active_dataset() == "frames"
+
+    dialog = ActionDialog(app.registry.actions["filter_rows"], app.workspace, "frames", window)
+    records = dialog.findChild(QWidget, "conditions")
+    records.findChild(QComboBox, "column").setCurrentText("name")
+    records.findChild(QComboBox, "op").setCurrentText("eq")
+    records.findChild(QLineEdit, "value").setText("alpha")
+    window.run_action("filter_rows", dialog.values())
+    window.jobs.wait_idle()
+    assert window.model.rowCount() == 2
+    assert [window.model.row_values(i)["id"] for i in range(2)] == [1, 3]
+
+
+def test_filter_panel_follows_keys(app, csv_file, make_window, qapp):
+    window = make_window(app)
+    window.run_action("open_file", {"path": str(csv_file)})
+    window.jobs.wait_idle()
+    panel = window.panels["filters"]
+    panel.column.setCurrentText("name")
+    window.jobs.wait_idle()
+    assert panel.values.count() == 4  # "(all rows)" and three names
+
+    def select(row):
+        panel.values.setCurrentRow(row)
+        deadline = time.time() + 5
+        while panel._debounce.isActive() and time.time() < deadline:
+            qapp.processEvents()
+        window.jobs.wait_idle()
+
+    select(1)
+    assert window.model.rowCount() == 2 and panel.values.count() == 4
+    select(2)
+    assert window.model.rowCount() == 1
+    select(0)
+    assert window.model.rowCount() == 4
+
+
+def test_window_without_modules(make_window):
+    from frameharness.core import App
+
+    window = make_window(App(entry_points=[]))
+    assert window.model.rowCount() == 0 and not window.panels
+
+
+def test_approval_card(app, csv_file, make_window, qapp):
+    from PyQt6.QtWidgets import QPushButton
+    from pyharness.testing import ScriptedCall, ScriptedModel, ScriptedReply
+
+    from frameharness.core.agent import ChatAgent
+
+    def factory(approve):
+        model = ScriptedModel([ScriptedReply(calls=[ScriptedCall("1", "open_file", {"path": str(csv_file)})]), "Ok."])
+        return ChatAgent(app, model, approve=approve)
+
+    window = make_window(app, make_agent=factory)
+    for button_name, datasets in (("approval_deny", []), ("approval_allow", ["frames"])):
+        window.chat._agent = None
+        window.chat.input.setText("open it")
+        window.chat.submit()
+        deadline = time.time() + 10
+        while not window.chat.cards.cards and time.time() < deadline:
+            qapp.processEvents()
+        next(iter(window.chat.cards.cards.values())).findChild(QPushButton, button_name).click()
+        while window.chat.busy and time.time() < deadline:
+            qapp.processEvents()
+        window.jobs.wait_idle()
+        assert app.workspace.names() == datasets

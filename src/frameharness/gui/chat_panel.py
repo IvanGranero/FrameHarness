@@ -1,0 +1,205 @@
+"""The chat on the right: transcript, approval cards, input, Send and Stop. Turns run on the chat loop."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import uuid
+from collections.abc import Callable
+from typing import Any
+
+from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
+
+from frameharness.core.agent import ChatAgent
+
+from . import theme
+from .approval_card import ApprovalCards, ApprovalRequest
+from .chat_widgets import ChatInput, ChatView
+from .loop import CommandLoop
+
+logger = logging.getLogger(__name__)
+MAX_QUEUED = 5
+
+
+class ChatPanel(QFrame):
+    _event = pyqtSignal(str, object)
+    _asked = pyqtSignal(object)
+    _answered = pyqtSignal(str, str)
+    _finished = pyqtSignal(str)
+    usage = pyqtSignal(object)  # the usage record of one model request
+
+    def __init__(self, app, make_agent: Callable[..., ChatAgent] | None, unavailable: str,
+                 active_dataset: Callable[[], str], parent=None) -> None:
+        """``make_agent(approve)`` builds the agent on the chat loop; ``None`` leaves chat off and says why."""
+        super().__init__(parent)
+        self.setObjectName("conversationPanel")
+        self.app = app
+        self._make_agent = make_agent
+        self._agent: ChatAgent | None = None
+        self._active = active_dataset
+        self.loop = CommandLoop() if make_agent else None
+        self._waiting: dict[str, asyncio.Future] = {}
+        self._titles: dict[str, str] = {}
+        self._queue: list[str] = []
+        self.busy = False
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(14, 14, 14, 14)
+        layout.setSpacing(10)
+        self.view = ChatView()
+        self.cards = ApprovalCards(self.answer)
+        self.queued = QLabel()
+        self.queued.setStyleSheet(f"color: {theme.MUTED};")
+        self.queued.hide()
+        self.input = ChatInput()
+        self.input.setPlaceholderText("Ask about the data…")
+        self.send_button = QPushButton("Send")
+        self.send_button.setObjectName("sendButton")
+        self.stop_button = QPushButton("■ Stop")
+        self.stop_button.setObjectName("stopButton")
+        self.stop_button.setEnabled(False)
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        buttons.addWidget(self.stop_button)
+        buttons.addWidget(self.send_button)
+        for widget in (self.view, self.cards, self.queued, self.input):
+            layout.addWidget(widget, 1 if widget is self.view else 0)
+        layout.addLayout(buttons)
+
+        self.input.returnPressed.connect(self.submit)
+        self.send_button.clicked.connect(self.submit)
+        self.stop_button.clicked.connect(self.stop)
+        self._event.connect(self._show_event)
+        self._asked.connect(self._show_approval)
+        self._answered.connect(self._close_approval)
+        self._finished.connect(self._turn_finished)
+        if make_agent is None:
+            self.input.setEnabled(False)
+            self.send_button.setEnabled(False)
+            self.view.add_note(unavailable)
+
+    def submit(self) -> None:
+        text = self.input.text().strip()
+        if not text or self.loop is None:
+            return
+        if self.busy:
+            if len(self._queue) >= MAX_QUEUED:
+                return
+            self._queue.append(text)
+            self._show_queue()
+        else:
+            self._start(text)
+        self.input.remember(text)
+        self.input.clear()
+
+    def _show_queue(self) -> None:
+        self.queued.setText(f"{len(self._queue)} queued: {self._queue[0][:80]}" if self._queue else "")
+        self.queued.setVisible(bool(self._queue))
+
+    def _start(self, text: str) -> None:
+        self.busy = True
+        self.stop_button.setEnabled(True)
+        self.view.add_user(text)
+        self.view.show_thinking()
+        self.loop.submit(self._turn(text, self._active()))
+
+    async def _turn(self, text: str, dataset: str) -> None:
+        outcome = ""
+        try:
+            if self._agent is None:
+                self._agent = self._make_agent(self._approve)
+            async with self._agent.send(text, active_dataset=dataset) as run:
+                async for event in run:
+                    self._event.emit(event.kind, dict(event.data))
+        except asyncio.CancelledError:
+            outcome = "cancelled"
+        except Exception as exc:  # noqa: BLE001 - shown in the chat
+            logger.exception("Chat turn failed")
+            outcome = f"{type(exc).__name__}: {exc}"
+        finally:
+            self._finished.emit(outcome)
+
+    async def _approve(self, name: str, arguments) -> bool:
+        action = self.app.registry.actions.get(name)
+        token = uuid.uuid4().hex
+        detail = json.dumps(dict(arguments), indent=2, ensure_ascii=False, default=str)
+        if "path" in arguments and action is not None and "network" in action.effects:
+            detail += "\n\nThe contents may then be sent to the model."
+        future = asyncio.get_running_loop().create_future()
+        self._waiting[token] = future
+        self._asked.emit(ApprovalRequest(token, f"Allow “{action.title if action else name}”?", detail))
+        allowed = False
+        try:
+            allowed = await future
+            return allowed
+        finally:
+            self._waiting.pop(token, None)
+            self._answered.emit(token, "allowed" if allowed else "denied")
+
+    def answer(self, token: str, allowed: bool) -> None:
+        def resolve() -> None:
+            future = self._waiting.get(token)
+            if future is not None and not future.done():
+                future.set_result(allowed)
+
+        self.loop.call_soon_threadsafe(resolve)
+
+    def stop(self) -> None:
+        self._queue.clear()
+        self._show_queue()
+        if self.loop is not None and self._agent is not None:
+            self.loop.call_soon_threadsafe(self._agent.stop)
+
+    def _show_approval(self, request: ApprovalRequest) -> None:
+        self._titles[request.token] = request.title
+        self.cards.add(request)
+        self.view.add_note(f"Waiting for your approval: {request.title}")
+
+    def _close_approval(self, token: str, outcome: str) -> None:
+        self.cards.close_request(token)
+        self.view.add_note(f"{self._titles.pop(token, 'Request')} → {outcome}")
+
+    def _show_event(self, kind: str, data: dict[str, Any]) -> None:
+        if kind == "tool_start":
+            arguments = json.dumps(data.get("arguments", {}), ensure_ascii=False, default=str)
+            self.view.clear_thinking()
+            self.view.add_action(f"{data.get('name')} {arguments[:300]}", force_scroll=False)
+            self.view.show_thinking()
+        elif kind == "tool_end":
+            try:
+                output = json.loads(data.get("output", ""))
+            except ValueError:
+                return
+            if isinstance(output, dict) and output.get("error"):
+                self.view.clear_thinking()
+                self.view.add_note(f"Failed: {output['error']}")
+                self.view.show_thinking()
+        elif kind == "text":
+            self.view.clear_thinking()
+            self.view.add_agent(data.get("text", ""))
+        elif kind == "usage":
+            self.usage.emit(data)
+
+    def _turn_finished(self, outcome: str) -> None:
+        self.view.clear_thinking()
+        if outcome == "cancelled":
+            self.view.add_note("Stopped.")
+        elif outcome:
+            self.view.add_error(outcome)
+        self.busy = False
+        self.stop_button.setEnabled(False)
+        if self._queue:
+            text = self._queue.pop(0)
+            self._show_queue()
+            self._start(text)
+
+    def shutdown(self) -> None:
+        if self.loop is not None:
+            self.stop()
+            client = getattr(self._agent.session, "model", None) if self._agent else None
+            if client is not None and hasattr(client, "aclose"):
+                self.loop.submit(client.aclose()).result(timeout=10)
+            self.loop.close()
+            self.loop = None
