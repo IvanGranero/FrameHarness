@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "frameharness-example-rowcount"
+version = "0.1.0"
+description = "A panel listing each dataset's row count (FrameHarness example)"
+requires-python = ">=3.12"
+dependencies = ["polars>=2.2.0,<3"]  # plus FrameHarness itself, installed from its checkout
+
+[project.entry-points."frameharness.modules"]
+example_rowcount = "frameharness_example_rowcount:register"
+
+[tool.setuptools]
+py-modules = ["frameharness_example_rowcount"]

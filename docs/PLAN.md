@@ -423,7 +423,7 @@ phase tick the boxes, note what was not verified, and commit the file with the c
 - [x] Phase 4 plot
 - [x] Phase 5a network
 - [x] Phase 5b can
-- [ ] Phase 6 contributors
+- [x] Phase 6 contributors
 
 ## Notes and unverified items
 
@@ -453,4 +453,8 @@ phase tick the boxes, note what was not verified, and commit the file with the c
   `cangen vcan0`. One pattern was added to the copied `parsing_patterns.json` for remote frames (`ID#R`). Readers can
   now report a remark through `options["note"]` (in the `files` module; no core change).
   `scripts/compare_pktanalyzer.py` on 83 inputs: every difference is one of the explained pktAnalyzer behaviours.
+- Phase 6: the four examples are installed and loaded by `tests/test_examples.py`.
+- Final check on this machine: launcher starts offscreen; six modules load with no failures; `list_interfaces` works
+  with the real `dumpcap`; starting a capture and a CAN monitor fails with a clear message (no permission, no `can0`).
+  **Not verified:** click-through on a real display, a live model call, live capture, CAN hardware.
 

@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "frameharness-example-tlv"
+version = "0.1.0"
+description = "Decode type-length-value data (FrameHarness example)"
+requires-python = ">=3.12"
+dependencies = ["polars>=2.2.0,<3"]  # plus FrameHarness itself, installed from its checkout
+
+[project.entry-points."frameharness.modules"]
+example_tlv = "frameharness_example_tlv:register"
+
+[tool.setuptools]
+py-modules = ["frameharness_example_tlv"]

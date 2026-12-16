@@ -58,7 +58,7 @@ def command(interfaces: list[str], bpf_filter: str | None, duration_s: int) -> l
 
 def _stderr(log) -> str:
     log.seek(0)
-    return log.read().decode(errors="replace").strip()[-600:]
+    return log.read().decode(errors="replace").strip()[:1200]  # dumpcap says what failed first
 
 
 def start_capture(ctx, interfaces, bpf_filter=None, duration_s=60, name=None) -> ActionResult:

@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "frameharness-example-length"
+version = "0.1.0"
+description = "Add a column with the length of a text column (FrameHarness example)"
+requires-python = ">=3.12"
+dependencies = ["polars>=2.2.0,<3"]  # plus FrameHarness itself, installed from its checkout
+
+[project.entry-points."frameharness.modules"]
+example_length = "frameharness_example_length:register"
+
+[tool.setuptools]
+py-modules = ["frameharness_example_length"]
