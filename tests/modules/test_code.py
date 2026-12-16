@@ -1,11 +1,13 @@
 import asyncio
+import threading
+import time
 
 import polars as pl
 import pytest
 from pyharness.sandbox import Sandbox
 from pyharness.testing import ScriptedCall, ScriptedModel, ScriptedReply
 
-from frameharness.core import ActionError
+from frameharness.core import ActionError, Cancelled
 from frameharness.core.agent import ChatAgent
 
 pytestmark = pytest.mark.skipif(not Sandbox.detect().available, reason="no bubblewrap sandbox on this system")
@@ -45,6 +47,15 @@ def test_errors_and_timeouts(app):
         app.run("run_python", {"code": "1/0"})
     with pytest.raises(ActionError, match="stopped after 1"):
         app.run("run_python", {"code": "while True: pass", "timeout_s": 1})
+
+
+def test_stop_ends_running_code(app):
+    cancel = threading.Event()
+    threading.Timer(0.5, cancel.set).start()
+    started = time.monotonic()
+    with pytest.raises(Cancelled):
+        app.run("run_python", {"code": "while True: pass"}, cancel=cancel)
+    assert time.monotonic() - started < 10 and app.workspace.names() == []
 
 
 def test_the_model_needs_approval_to_run_code(app):

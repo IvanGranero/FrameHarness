@@ -1,14 +1,14 @@
-"""``run_python``: Python with Polars over copies of datasets, inside PyHarness's bubblewrap sandbox. Without a
-sandbox it does not run at all."""
+"""``run_python``: Python with Polars over copies of datasets, run by PyHarness's command runner in its bubblewrap
+sandbox. This module only hands the datasets over and reads the result back. Without a sandbox it does not run."""
 
-import subprocess
-import sys
+import asyncio
 import tempfile
-import time
+from contextlib import suppress
 from pathlib import Path
 
 import polars as pl
 from pyharness.sandbox import Sandbox
+from pyharness.tools.workspace import Command, command_tool
 
 from frameharness.core import Action, ActionError, ActionResult, Param
 
@@ -17,52 +17,55 @@ MAX_LINES, MAX_OUTPUT_CHARS, MAX_SECONDS = 100, 8000, 300
 ENVIRONMENT = {"POLARS_MAX_THREADS": "2", "_RJEM_MALLOC_CONF": "narenas:2,retain:false", "MALLOC_ARENA_MAX": "2"}
 
 
-def _text(handle) -> str:
-    handle.seek(0)
-    return handle.read(MAX_OUTPUT_CHARS * 4).decode(errors="replace")
+async def _execute(ctx, tool, code: str, seconds: int) -> dict:
+    """Run the tool, stopping it (and everything it started) when the user presses Stop."""
+    task = asyncio.ensure_future(tool.handler(code=code, timeout_s=seconds))
+    try:
+        while not (await asyncio.wait({task}, timeout=0.05))[0]:
+            ctx.check_cancelled()
+        return task.result()
+    finally:
+        if not task.done():
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
 
 
-def _execute(ctx, sandbox, work: Path, seconds: int) -> str:
-    options = sandbox.process_options()
-    options["env"].update(ENVIRONMENT)
-    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as errors:  # outside what the code can reach
-        process = subprocess.Popen(sandbox.command([sys.executable, "-I", "main.py"], work), stdin=subprocess.DEVNULL,
-                                   stdout=out, stderr=errors, **options)
-        end = time.monotonic() + seconds
-        try:
-            while process.poll() is None:
-                ctx.check_cancelled()
-                if time.monotonic() > end:
-                    raise ActionError(f"The code was stopped after {seconds} seconds")
-                time.sleep(0.05)
-        finally:
-            if process.poll() is None:
-                process.kill()
-                process.wait()
-        if process.returncode:
-            raise ActionError(f"The code failed (exit {process.returncode}):\n{_text(errors)[-900:]}")
-        return _text(out)
+def _python_tool(work: Path):
+    """PyHarness's command runner (sandbox, time and output limits), running the code it is given."""
+    sandbox = Sandbox.detect(write_roots=[work])
+    if not sandbox.available:
+        raise ActionError(f"Code only runs in a sandbox, and there is none here: {sandbox.reason}")
+
+    def build(code: str) -> Command:
+        return Command([sandbox.python_path, "-I", "-"], target=f"python: {code}", stdin=code.encode())
+
+    parameters = {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}
+    return command_tool("python", "Run Python code.", parameters, build, work, sandbox=sandbox, env=ENVIRONMENT,
+                        max_output_bytes=MAX_OUTPUT_CHARS, max_timeout_s=MAX_SECONDS)
 
 
 def run_python(ctx, code, datasets=None, into=None, timeout_s=60) -> ActionResult:
     with tempfile.TemporaryDirectory(prefix="frameharness-code-") as folder:
         work = Path(folder)
-        sandbox = Sandbox.detect(read_roots=[sys.prefix], write_roots=[work])
-        if not sandbox.available:
-            raise ActionError(f"Code only runs in a sandbox, and there is none here: {sandbox.reason}")
+        tool = _python_tool(work)
         for name in datasets or []:
             ctx.workspace.get(name).lazy().collect().write_parquet(work / f"{name}.parquet")
-        (work / "main.py").write_text(code, encoding="utf-8")
-        output = _execute(ctx, sandbox, work, max(1, min(timeout_s, MAX_SECONDS)))
-        lines = output[:MAX_OUTPUT_CHARS].splitlines()[:MAX_LINES]
-        message = "Ran the code" + (" (output cut)" if len(output.splitlines()) > len(lines) else "")
+        outcome = asyncio.run(_execute(ctx, tool, code, timeout_s))
+        if "error" in outcome:
+            raise ActionError(outcome["error"])
+        if outcome["exit_code"]:
+            raise ActionError(f"The code failed (exit {outcome['exit_code']}):\n{outcome['output'][-900:]}")
+        lines = outcome["output"].splitlines()
+        cut = outcome["truncated"] or len(lines) > MAX_LINES
+        message = "Ran the code" + (" (output cut)" if cut else "")
         result, name = work / "result.parquet", None
         # A link could point at any file of the user's: only a plain file made in the sandbox is read back.
         if result.is_file() and not result.is_symlink():
             frame = pl.read_parquet(result, glob=False)
             name = ctx.workspace.add(into or "python_result", frame.lazy()).name
             message += f"; its result is the dataset {name}"
-    return ActionResult(message, dataset=name, values=[{"output": line} for line in lines])
+    return ActionResult(message, dataset=name, values=[{"output": line} for line in lines[:MAX_LINES]])
 
 
 def register(api) -> None:
