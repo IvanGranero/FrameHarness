@@ -35,6 +35,11 @@ def open_file(ctx, path, format=None, name=None) -> ActionResult:
     notes: list[str] = []  # a reader's remarks, for example about lines it skipped; never cell values
     frame = reader.read(source, {"progress": ctx.progress, "note": notes.append})
     frame.select(pl.len()).collect()  # a file that cannot be read is not added
+    for adjust in ctx.contributions("on_open").values():  # a module that knows this kind of table can type it
+        adjusted = adjust(frame)
+        if adjusted is not None:
+            frame, note = adjusted
+            notes.append(note)
     dataset = ctx.workspace.add(name or source.name.split(".")[0], frame)
     ctx.progress("")
     message = "; ".join([f"Opened {source.name} as {dataset.name}", *notes])

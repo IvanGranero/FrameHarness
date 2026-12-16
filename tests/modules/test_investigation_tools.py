@@ -1,3 +1,4 @@
+import polars as pl
 import pytest
 
 from frameharness.core import ActionError
@@ -55,3 +56,18 @@ def test_summary_and_comparison(app, tmp_path):
     assert [r["identifier"] for r in changed] == ["0x300", "0x100", "0x200"]
     assert (changed[1]["newly_changing_bytes"], changed[1]["new_payloads"]) == ("0", 1)
     assert changed[2]["newly_changing_bytes"] == ""
+
+
+def test_hex_text_in_a_can_table_is_read_as_bytes(app, tmp_path):
+    frames = {"identifier": ["0x7a8"] * 2, "protocol": ["CANFD"] * 2, "data": ["0548656c6c6f", "00"]}
+    pl.DataFrame(frames).write_parquet(tmp_path / "c.parquet")
+    assert "read as bytes" in app.run("open_file", {"path": str(tmp_path / "c.parquet"), "name": "c"}).message
+    assert app.run("search", {"dataset": "c", "text": "hello", "count_only": True}).message.startswith("1 row")
+    app.run("reassemble_isotp", {"dataset": "c", "into": "m"})
+    for name, frame in (("words", {"data": ["hello"]}), ("other", {"data": ["ab"]})):  # not hex, or not CAN
+        pl.DataFrame(frame).write_parquet(tmp_path / f"{name}.parquet")
+        app.run("open_file", {"path": str(tmp_path / f"{name}.parquet")})
+        assert app.workspace.get(name).schema()["data"] == pl.String
+    app.workspace.add("t", pl.LazyFrame({"can_id": [1], "data": ["0011"]}))
+    with pytest.raises(ActionError, match="binary_from_hex"):
+        app.run("reassemble_isotp", {"dataset": "t"})

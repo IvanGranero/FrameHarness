@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import polars as pl
 
-from frameharness.core import Action, ActionError, ActionResult, Param
+from frameharness.core import Action, ActionError, ActionResult, Param, ascii_text
 
 from .expressions import literal
 from .rows import DATASET, INTO, apply
@@ -27,6 +27,20 @@ def rename_columns(ctx, dataset, renames, into=None) -> ActionResult:
     mapping = {r["from"]: r["to"] for r in renames}
     return apply(ctx, dataset, into, "rename_columns", {"renames": renames},
                  lambda lf: lf.rename(mapping), "Renamed columns")
+
+
+def add_ascii_column(ctx, dataset, column, name=None, into=None) -> ActionResult:
+    schema = ctx.workspace.get(dataset).schema()
+    if schema[column] != pl.Binary:
+        raise ActionError(f"{column} does not hold bytes; for hex text, cast it to binary_from_hex first")
+    name = name or ("ascii" if column == "data" else f"{column}_ascii")
+    if name in schema:
+        raise ActionError(f"There is already a column {name}")
+    text = pl.col(column).map_batches(
+        lambda s: pl.Series(s.name, [None if v is None else ascii_text(v) for v in s], dtype=pl.String),
+        return_dtype=pl.String).alias(name)
+    return apply(ctx, dataset, into, "add_ascii_column", {"column": column, "name": name},
+                 lambda lf: lf.with_columns(text), f"Added {name}: {column} as ASCII, unprintable bytes as dots")
 
 
 def cast_column(ctx, dataset, column, dtype, into=None) -> ActionResult:
@@ -136,6 +150,12 @@ def register(api) -> None:
         (DATASET, Param("column", "column", "Column"),
          Param("dtype", "enum", "New type", choices=(*DTYPES, "binary_from_hex")), INTO),
         cast_column, menu="Data"))
+    api.add_action(Action(
+        "add_ascii_column", "Add ASCII column", "Add a column showing a bytes column as ASCII text, one character per "
+        "byte, with a dot for each unprintable byte.",
+        (DATASET, Param("column", "column", "Bytes column"),
+         Param("name", "str", "Name of the new column", required=False), INTO),
+        add_ascii_column, menu="Data"))
     api.add_action(Action(
         "derive_column", "Derive column", "Add a column computed from a column and, for arithmetic or joining text, "
         "a second column or a value.",

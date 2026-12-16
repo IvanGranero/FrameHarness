@@ -63,6 +63,9 @@ Shortcuts: Ctrl+K commands, Ctrl+O open, Ctrl+L chat, Ctrl+Z / Ctrl+Shift+Z undo
 - **Capture** needs one-time setup: see [docs/capture-setup.md](docs/capture-setup.md). Do not run the app as root.
 - **Long messages** split over several CAN frames are found by search, which shows their frames. Data → Reassemble
   ISO-TP makes a table of them, to read or decode as UDS. J1939's own multi-packet messages are not joined.
+- **Bytes as text**: a column of bytes is shown with an ASCII view beside it (dots for unprintable bytes), unless it
+  holds no readable character. Right-click its header to hide the view or add it as a real column; on hex text, to
+  read it as hex. CAN data saved as hex text is read as bytes when the file is opened.
 - **What is on the bus** (Data menu): summarise each identifier, or compare two recordings to see what changed, for
   example before and while you turn a knob.
 - **DBC** (Data → Decode with DBC) turns CAN frames into named signals with their sending module. A J1939 database

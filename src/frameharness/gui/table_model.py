@@ -8,12 +8,20 @@ from typing import Any
 from PyQt6.QtCore import QAbstractTableModel, QModelIndex, Qt, pyqtSignal
 from PyQt6.QtGui import QColor
 
+from frameharness.core import ascii_text
+from frameharness.core import has_ascii
+
 from . import theme
 
 PAGE = 500
 KEPT_PAGES = 20
 MAX_ROWS = 2**31 - 1
 CELL_CHARS = 500
+SAMPLE_ROWS = 1000  # looked at to tell whether a bytes column holds any readable character
+
+
+def view_name(column: str) -> str:
+    return "ascii" if column == "data" else f"{column}_ascii"
 
 
 def cell_text(value: Any) -> str:
@@ -34,6 +42,9 @@ class DatasetModel(QAbstractTableModel):
         self._jobs = jobs
         self.dataset = None
         self._columns: list[tuple[str, str]] = []
+        self._view: list[tuple[int, bool]] = []  # per shown column: (dataset column, whether shown as ASCII)
+        self._readable: set[str] = set()
+        self._chosen: dict[tuple[str, str], bool] = {}  # (dataset, column): the user's choice to show ASCII
         self._rows = 0
         self.source_rows = 0
         self._pages: OrderedDict[int, list[tuple]] = OrderedDict()
@@ -49,13 +60,20 @@ class DatasetModel(QAbstractTableModel):
         self._generation += 1
         generation, dataset = self._generation, self.dataset
         if dataset is None:
-            self._replace([], 0, 0)
+            self._replace([], 0, 0, set())
             return
 
         def work():
             schema = dataset.schema()
             columns = [(name, str(dtype)) for name, dtype in schema.items()]
-            return columns, dataset.row_count(), dataset.source_rows()
+            readable = {name for name, dtype in schema.items() if str(dtype) == "Binary"}
+            if readable:
+                sample = dataset.page(0, SAMPLE_ROWS)
+                for name in list(readable):
+                    values = sample[name].drop_nulls()
+                    if values.len() and not any(has_ascii(value) for value in values):
+                        readable.discard(name)  # nothing but unprintable bytes: a column of dots helps nobody
+            return columns, dataset.row_count(), dataset.source_rows(), readable
 
         def done(result):
             if generation == self._generation:
@@ -63,10 +81,40 @@ class DatasetModel(QAbstractTableModel):
 
         self._jobs.submit(work, done, lambda exc: self.failed.emit(str(exc)))
 
-    def _replace(self, columns, rows, source_rows) -> None:
+    def _lay_out(self) -> None:
+        names = {name for name, _ in self._columns}
+        self._view = []
+        for index, (name, dtype) in enumerate(self._columns):
+            self._view.append((index, False))
+            if (dtype == "Binary" and view_name(name) not in names
+                    and self._chosen.get((self.dataset.name, name), name in self._readable)):
+                self._view.append((index, True))
+
+    def column_at(self, section: int) -> tuple[str, str, bool] | None:
+        """(dataset column, type, whether it is the ASCII view of it) shown in ``section``."""
+        if not 0 <= section < len(self._view):
+            return None
+        index, as_ascii = self._view[section]
+        return (*self._columns[index], as_ascii)
+
+    def source_column_count(self) -> int:
+        return len(self._columns)
+
+    def shows_ascii(self, column: str) -> bool:
+        return any(as_ascii and self._columns[index][0] == column for index, as_ascii in self._view)
+
+    def show_ascii(self, column: str, shown: bool) -> None:
+        self.beginResetModel()
+        self._chosen[self.dataset.name, column] = shown
+        self._lay_out()
+        self.endResetModel()
+
+    def _replace(self, columns, rows, source_rows, readable) -> None:
         self.beginResetModel()
         self.source_rows = source_rows
         self._columns, self._rows = columns, min(rows, MAX_ROWS)
+        self._readable = readable
+        self._lay_out()
         self._pages.clear()
         self._asked.clear()
         self.endResetModel()
@@ -109,7 +157,7 @@ class DatasetModel(QAbstractTableModel):
                 self._pages.popitem(last=False)
             last = min((number + 1) * PAGE, self._rows) - 1
             if last >= number * PAGE and self._columns:
-                self.dataChanged.emit(self.index(number * PAGE, 0), self.index(last, len(self._columns) - 1))
+                self.dataChanged.emit(self.index(number * PAGE, 0), self.index(last, len(self._view) - 1))
             if first:
                 self.loaded.emit()
 
@@ -136,23 +184,27 @@ class DatasetModel(QAbstractTableModel):
         return 0 if parent.isValid() else self._rows
 
     def columnCount(self, parent=QModelIndex()) -> int:
-        return 0 if parent.isValid() else len(self._columns)
+        return 0 if parent.isValid() else len(self._view)
 
     def data(self, index, role=Qt.ItemDataRole.DisplayRole):
         if role not in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ForegroundRole):
             return None
         row = self._row(index.row())
+        column, as_ascii = self._view[index.column()]
         if role == Qt.ItemDataRole.ForegroundRole:
-            return QColor(theme.MUTED) if row is None or row[index.column()] is None else None
-        return "…" if row is None else cell_text(row[index.column()])
+            return QColor(theme.MUTED) if as_ascii or row is None or row[column] is None else None
+        if row is None:
+            return "…"
+        value = row[column]
+        return ascii_text(value[:CELL_CHARS]) if as_ascii and value is not None else cell_text(value)
 
     def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
-        if orientation == Qt.Orientation.Horizontal and section < len(self._columns):
-            name, dtype = self._columns[section]
+        if orientation == Qt.Orientation.Horizontal and section < len(self._view):
+            name, dtype, as_ascii = self.column_at(section)
             if role == Qt.ItemDataRole.DisplayRole:
-                return name
+                return view_name(name) if as_ascii else name
             if role == Qt.ItemDataRole.ToolTipRole:
-                return f"{name}: {dtype}"
+                return f"{name} as ASCII (a view, not a column of the data)" if as_ascii else f"{name}: {dtype}"
         elif orientation == Qt.Orientation.Vertical and role == Qt.ItemDataRole.DisplayRole:
             return str(section + 1)
         return None

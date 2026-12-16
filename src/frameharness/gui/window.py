@@ -109,6 +109,9 @@ class MainWindow(QMainWindow):
         self._unsubscribe = app.subscribe(self._events.happened.emit)
         self.table.horizontalHeader().sectionClicked.connect(self._sort_by)
         self.table.horizontalHeader().setSectionsClickable("sort_rows" in app.registry.actions)
+        header = self.table.horizontalHeader()
+        header.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        header.customContextMenuRequested.connect(self._open_header_menu)
         self._sync_tabs()
         self.zoom = WindowZoom(self, settings)
 
@@ -116,11 +119,37 @@ class MainWindow(QMainWindow):
         dataset = self.model.dataset
         if dataset is None or "sort_rows" not in self.app.registry.actions:
             return
-        column = self.model.headerData(section, Qt.Orientation.Horizontal)
+        column = self.model.column_at(section)[0]
         last = dataset.steps[-1] if dataset.steps and dataset.steps[-1].action == "sort_rows" else None
         descending = bool(last) and last.arguments["keys"] == [{"column": column, "descending": False}]
         self.run_action("sort_rows", {"dataset": dataset.name, "replace_previous": True,
                                       "keys": [{"column": column, "descending": descending}]})
+
+    def header_menu(self, section: int) -> QMenu:
+        """What can be done with the bytes, or hex text, of the column at ``section``."""
+        menu = QMenu(self)
+        found = self.model.column_at(section)
+        if found is None:
+            return menu
+        column, dtype, _ = found
+        dataset = self.model.dataset.name
+        if dtype == "Binary":
+            shown = self.model.shows_ascii(column)
+            menu.addAction("Hide ASCII" if shown else "Show ASCII",
+                           lambda: self.model.show_ascii(column, not shown))
+            if "add_ascii_column" in self.app.registry.actions:
+                menu.addAction("Add ASCII as a column",
+                               lambda: self.run_action("add_ascii_column", {"dataset": dataset, "column": column}))
+        elif dtype == "String" and "cast_column" in self.app.registry.actions:
+            menu.addAction("Read as hex", lambda: self.run_action(
+                "cast_column", {"dataset": dataset, "column": column, "dtype": "binary_from_hex"}))
+        return menu
+
+    def _open_header_menu(self, position) -> None:
+        header = self.table.horizontalHeader()
+        menu = self.header_menu(header.logicalIndexAt(position))
+        if not menu.isEmpty():
+            menu.exec(header.mapToGlobal(position))
 
     # -- building ----------------------------------------------------------
 
@@ -316,7 +345,7 @@ class MainWindow(QMainWindow):
         if dataset is None:
             self.status.show_counts(None)
         else:
-            self.status.show_counts((self.model.rowCount(), self.model.source_rows, self.model.columnCount()))
+            self.status.show_counts((self.model.rowCount(), self.model.source_rows, self.model.source_column_count()))
 
     def _on_event(self, event) -> None:
         data = event.data

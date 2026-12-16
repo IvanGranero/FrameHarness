@@ -21,5 +21,6 @@ def register(api) -> None:
                    "deduplicate"))
     api.add_group("combine", "pivot tables (cross-tabs), unpivot, stack several datasets into one",
                   ("pivot_table", "unpivot", "concat_datasets"))
-    api.add_group("text", "find readable text inside binary data, decode Base64", ("extract_strings", "decode_base64"))
+    api.add_group("text", "show bytes as ASCII, find readable text inside binary data, decode Base64",
+                  ("add_ascii_column", "extract_strings", "decode_base64"))
     api.add_panel(PanelSpec("filters", "Filters", "left", _filters))

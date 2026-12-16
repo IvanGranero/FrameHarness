@@ -22,6 +22,7 @@ def register(api) -> None:
         api.add_writer(writer)
     api.contribute("decoder", "j1939", j1939.DECODER)
     api.contribute("search_join", "isotp", isotp.joined_payloads)
+    api.contribute("on_open", "can_hex", isotp.data_from_hex)
     api.add_action(Action(
         "start_can_monitor", "Start CAN monitor",
         "Listen on a SocketCAN interface into a new live dataset (receive only).",

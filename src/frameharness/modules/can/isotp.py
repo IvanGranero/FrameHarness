@@ -91,9 +91,27 @@ def _frames(lf: pl.LazyFrame, *, row_numbers: bool = False) -> pl.DataFrame:
         schema = lf.collect_schema()
     if "can_id" not in schema or "data" not in schema:
         raise ActionError("Not CAN frames: the dataset needs the columns can_id and data")
+    if schema["data"] != pl.Binary:
+        raise ActionError("data must hold bytes, not text: cast it to binary_from_hex first")
     defaults = {"time": pl.lit(None, pl.Float64), "interface": pl.lit(""), "extended": pl.col("can_id") > 0x7FF}
     columns = [pl.col(n) if n in schema else defaults[n].alias(n) for n in defaults]
     return lf.select(*columns[:2], "can_id", columns[2], "data", *(["_row"] if row_numbers else [])).collect()
+
+
+def data_from_hex(lf: pl.LazyFrame):
+    """For opening a file: CAN frames whose data was saved as hex text get it back as bytes, if every value is hex.
+    Returns (frames, what was done) or None."""
+    schema = lf.collect_schema()
+    if schema.get("data") != pl.String:
+        return None
+    if "can_id" not in schema:
+        if not {"identifier", "protocol"} <= set(schema) or not lf.filter(
+                pl.col("protocol").cast(pl.String).str.starts_with("CAN")).head(1).collect().height:
+            return None
+    data = pl.col("data").str.replace_all(r"[\s:]", "").str.decode("hex", strict=False)
+    if lf.select((data.is_null() & pl.col("data").is_not_null()).any()).collect().item():
+        return None
+    return lf.with_columns(data), "data was hex text and was read as bytes"
 
 
 def joined_payloads(lf: pl.LazyFrame) -> pl.DataFrame | None:

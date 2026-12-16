@@ -469,3 +469,5 @@ phase tick the boxes, note what was not verified, and commit the file with the c
 - No separate search agent (decided with the user). Step 1 for the investigation agent: search looks inside split
   messages (contribution kind `search_join`; not on live datasets), `count_only` on search and filter_rows, condition
   groups in filter_rows, `summarize_can_ids` and `compare_can_recordings`.
+- Bytes columns get an ASCII view in the table (view only); header menu shows/hides it, adds it as a column
+  (`add_ascii_column`) or reads hex text. Contribution kind `on_open` lets `can` turn hex-text `data` into bytes.
