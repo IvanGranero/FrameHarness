@@ -73,7 +73,12 @@ Shortcuts: Ctrl+K commands, Ctrl+O open, Ctrl+L chat, Ctrl+Z / Ctrl+Shift+Z undo
   goes through `run_python`.
 - **Chat** shows what it is doing on one line that changes as it works, and then only the answer. Approvals you
   gave or refused stay listed.
-- **Filter list**: click a value, Ctrl+click to add or remove values, Shift+click for a range.
+- **Copy**: select cells (drag, Shift or Ctrl+click; a row number takes the whole row), then Ctrl+C, or
+  right-click → Copy with headers. It pastes into a spreadsheet as cells.
+- **Filter list**: values are listed in order with their number of rows (click a header
+  to sort by either); click one, Ctrl+click to add or remove values, Shift+click for a range.
+  *Find a value* narrows the list. For numbers and times, type *From* / *To* and press Enter; for `time`,
+  `+10` means 10 seconds after the start.
 - CAN identifiers are shown in hex; the data and exported files keep them as numbers.
 - **What is on the bus** (Data menu): summarise each identifier, or compare two recordings to see what changed, for
   example before and while you turn a knob.

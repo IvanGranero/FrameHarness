@@ -29,17 +29,17 @@ def test_filter_panel_follows_keys(app, csv_file, make_window, qapp):
     panel = window.panels["filters"]
     panel.column.setCurrentText("name")
     window.jobs.wait_idle()
-    assert panel.values.count() == 4  # "(all rows)" and three names
+    assert panel.values.topLevelItemCount() == 4  # "(all rows)" and three names
 
     def select(row):
-        panel.values.setCurrentRow(row)
+        panel.values.setCurrentItem(panel.values.topLevelItem(row))
         deadline = time.time() + 5
         while panel._debounce.isActive() and time.time() < deadline:
             qapp.processEvents()
         window.jobs.wait_idle()
 
     select(1)
-    assert window.model.rowCount() == 2 and panel.values.count() == 4
+    assert window.model.rowCount() == 2 and panel.values.topLevelItemCount() == 4
     select(2)
     assert window.model.rowCount() == 1
     select(0)

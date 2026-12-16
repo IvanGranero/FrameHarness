@@ -93,6 +93,27 @@ class DatasetModel(QAbstractTableModel):
                     and self._chosen.get((self.dataset.name, name), name in self._readable)):
                 self._view.append((index, True))
 
+    def copier(self, sections):
+        """``text_of(row values, section)``: a cell as it is shown, but whole, for copying."""
+        shown = {}
+        for section in sections:
+            index, as_ascii = self._view[section]
+            name, dtype = self._columns[index]
+            show = self._formats.get(name) if dtype.startswith(("Int", "UInt")) else None
+            shown[section] = index, as_ascii, show
+
+        def text_of(values, section) -> str:
+            index, as_ascii, show = shown[section]
+            value = values[index]
+            if value is None:
+                return ""
+            if isinstance(value, bytes):
+                return ascii_text(value) if as_ascii else value.hex(" ")
+            text = str(show(value) if show else value)
+            return text.replace("\t", " ").replace("\r", " ").replace("\n", " ")
+
+        return text_of
+
     def column_at(self, section: int) -> tuple[str, str, bool] | None:
         """(dataset column, type, whether it is the ASCII view of it) shown in ``section``."""
         if not 0 <= section < len(self._view):

@@ -23,6 +23,7 @@ from .forms import ActionDialog
 from .history_view import HistoryView
 from .settings_dialog import SettingsDialog
 from .status_bar import StatusBar
+from .table_copy import configure_copy
 from .table_model import DatasetModel
 from .widget_behavior import configure_table, fit_table_columns, set_status_text
 from .workers import Jobs
@@ -110,6 +111,7 @@ class MainWindow(QMainWindow):
         self._unsubscribe = app.subscribe(self._events.happened.emit)
         self.table.horizontalHeader().sectionClicked.connect(self._sort_by)
         self.table.horizontalHeader().setSectionsClickable("sort_rows" in app.registry.actions)
+        configure_copy(self)
         header = self.table.horizontalHeader()
         header.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         header.customContextMenuRequested.connect(self._open_header_menu)

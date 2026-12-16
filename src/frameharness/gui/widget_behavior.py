@@ -17,7 +17,7 @@ def configure_table(table: QTableView) -> None:
     header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
     header.setResizeContentsPrecision(100)  # rows measured for a column's width
     table.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
-    table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
+    table.setSelectionBehavior(QTableView.SelectionBehavior.SelectItems)  # a row number selects the whole row
     table.setHorizontalScrollMode(QTableView.ScrollMode.ScrollPerPixel)
     table.setWordWrap(False)
 

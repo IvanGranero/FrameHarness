@@ -7,9 +7,10 @@ from typing import Any
 
 from PyQt6.QtCore import QObject, pyqtSignal
 
+from .theme import MUTED
 from .widget_behavior import configure_status_label, configure_table, fit_table_columns, set_status_text
 
-__all__ = ["PanelHost", "configure_status_label", "configure_table", "fit_table_columns", "set_status_text"]
+__all__ = ["MUTED", "PanelHost", "configure_status_label", "configure_table", "fit_table_columns", "set_status_text"]
 
 
 class PanelHost(QObject):

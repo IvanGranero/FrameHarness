@@ -41,10 +41,11 @@ def filter_rows(ctx, dataset, conditions, match="all", count_only=False, into=No
                  lambda lf: lf.filter(combined), "Filtered rows")
 
 
-def filter_value(ctx, dataset, column, values=None, nulls=False) -> ActionResult:
-    """The quick filter: it takes the place of the previous one instead of adding to it."""
-    if not values and not nulls:
-        raise ActionError("Give the values to show")
+def filter_value(ctx, dataset, column, values=None, nulls=False, low=None, high=None) -> ActionResult:
+    """The quick filter, on values or on a range: it takes the place of the previous one instead of adding to it."""
+    ranged = low is not None or high is not None
+    if not values and not nulls and not ranged:
+        raise ActionError("Give the values or the range to show")
     source = ctx.workspace.get(dataset)
     if source.steps and source.steps[-1].action == "filter_value":
         ctx.workspace.undo(dataset)
@@ -52,11 +53,15 @@ def filter_value(ctx, dataset, column, values=None, nulls=False) -> ActionResult
     parts = [condition_expr(schema, column, "in", None, values)] if values else []
     if nulls:
         parts.append(condition_expr(schema, column, "is_null", None))
+    bounds = [condition_expr(schema, column, op, value) for op, value in (("ge", low), ("le", high)) if value is not None]
+    if bounds:
+        parts.append(pl.all_horizontal(bounds))
     condition = pl.any_horizontal(parts)
     count = len(values or []) + nulls
-    return apply(ctx, dataset, None, "filter_value", {"column": column, "values": values, "nulls": nulls},
-                 lambda lf: lf.filter(condition),
-                 f"Showing one value of {column}" if count == 1 else f"Showing {count} values of {column}")
+    message = (f"Showing a range of {column}" if ranged else
+               f"Showing one value of {column}" if count == 1 else f"Showing {count} values of {column}")
+    arguments = {"column": column, "values": values, "nulls": nulls, "low": low, "high": high}
+    return apply(ctx, dataset, None, "filter_value", arguments, lambda lf: lf.filter(condition), message)
 
 
 def _hex_bytes(text: str) -> bytes | None:
@@ -202,10 +207,12 @@ def register(api) -> None:
         (DATASET, Param("columns", "columns", "Columns to check; all when omitted", required=False), INTO),
         drop_nulls, menu="Data", for_model=False))
     api.add_action(Action(
-        "filter_value", "Quick filter", "Show the rows with these values in a column; replaces the previous quick filter.",
+        "filter_value", "Quick filter", "Show the rows with these values, or in this range, of a column; replaces the previous quick filter.",
         (DATASET, Param("column", "column", "Column"),
          Param("values", "scalars", "The values", required=False),
-         Param("nulls", "bool", "Also the rows where it is null", required=False, default=False)),
+         Param("nulls", "bool", "Also the rows where it is null", required=False, default=False),
+         Param("low", "scalar", "Range: the lowest value shown", required=False),
+         Param("high", "scalar", "Range: the highest value shown", required=False)),
         filter_value, for_model=False))
     api.add_action(Action(
         "filter_rows", "Filter rows", "Keep the rows that meet the conditions.",

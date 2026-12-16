@@ -66,11 +66,11 @@ def test_counts_and_filter_list_follow_the_data(app, make_window):
     window = make_window(app)
     open_frame(window, app, pl.DataFrame({"n": [1, 1, 2, 3]}))
     panel = window.panels["filters"]
-    assert "Total 4 · Showing 4" in window.status.counts.text() and panel.values.count() == 4
+    assert "Total 4 · Showing 4" in window.status.counts.text() and panel.values.topLevelItemCount() == 4
     window.run_action("filter_rows", {"dataset": "t", "conditions": [{"column": "n", "op": "lt", "value": "3"}]})
     for _ in range(3):
         window.jobs.wait_idle()
-    assert "Total 4 · Showing 3 (75.0%)" in window.status.counts.text() and panel.values.count() == 3
+    assert "Total 4 · Showing 3 (75.0%)" in window.status.counts.text() and panel.values.topLevelItemCount() == 3
 
 
 def test_search_box_and_palette(app, make_window):
