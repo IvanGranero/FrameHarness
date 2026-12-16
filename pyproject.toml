@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "frameharness"
+version = "0.1.0"
+description = "A dataframe harness: work on tables by chat or by clicking"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "Ivan Granero"}]
+requires-python = ">=3.12"
+# pyharness is installed first from requirements-pyharness.txt (a pinned git revision).
+dependencies = ["polars>=2.2.0,<3", "pyharness"]
+
+[project.optional-dependencies]
+gui = ["PyQt6>=6.12.1"]
+excel = ["fastexcel>=0.22.0", "xlsxwriter>=3.3.6"]
+plot = ["matplotlib>=3.11.2", "networkx>=3.7", "numpy>=2.5.5"]
+network = ["scapy>=2.8.0"]
+all = ["frameharness[gui,excel,plot,network]"]
+dev = ["pytest>=9.2.0"]
+
+[project.scripts]
+frameharness = "frameharness.gui.launcher:main"
+
+[project.entry-points."frameharness.modules"]
+files = "frameharness.modules.files:register"
+analysis = "frameharness.modules.analysis:register"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"*" = ["*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

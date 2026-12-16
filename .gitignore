@@ -1,0 +1,14 @@
+venv/
+.env
+.env.*
+!.env.example
+/models.json
+*.pcap
+*.pcapng
+*.log
+*.egg-info/
+build/
+dist/
+__pycache__/
+*.py[cod]
+.pytest_cache/
