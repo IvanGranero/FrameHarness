@@ -167,12 +167,14 @@ def test_the_model_needs_approval_to_capture(app, tmp_path, monkeypatch):
         asked.append(name)
         return False
 
-    model = ScriptedModel([ScriptedReply(calls=[ScriptedCall("1", "start_capture", {
-        "interfaces": ["lo"], "bpf_filter": None, "duration_s": None, "name": None})]), "Not started."])
+    model = ScriptedModel([
+        ScriptedReply(calls=[ScriptedCall("0", "load_tools", {"group": "capture"})]), "Loading.",
+        ScriptedReply(calls=[ScriptedCall("1", "start_capture", {
+            "interfaces": ["lo"], "bpf_filter": None, "duration_s": None, "name": None})]), "Not started."])
     import asyncio
 
     async def go():
-        async for _ in ChatAgent(app, model, approve=deny).send("capture on lo"):
+        async for _ in ChatAgent(app, model, approve=deny).converse("capture on lo"):
             pass
 
     asyncio.run(go())

@@ -38,6 +38,15 @@ class PanelSpec:
     factory: Callable[[Any], Any]
 
 
+@dataclass(frozen=True)
+class ToolGroup:
+    """Actions the model is offered only when it asks for them, or when a dataset has all of ``columns``."""
+
+    about: str
+    actions: tuple[str, ...]
+    columns: tuple[str, ...] = ()
+
+
 @dataclass
 class Registry:
     actions: dict[str, Action] = field(default_factory=dict)
@@ -46,6 +55,7 @@ class Registry:
     panels: dict[str, PanelSpec] = field(default_factory=dict)
     prompts: list[str] = field(default_factory=list)
     contributed: dict[str, dict[str, Any]] = field(default_factory=dict)
+    groups: dict[str, "ToolGroup"] = field(default_factory=dict)
 
     def merge(self, other: "Registry") -> None:
         """All of ``other`` or nothing: a repeated name raises before anything is added."""
@@ -60,5 +70,9 @@ class Registry:
                                (self.writers, other.writers), (self.panels, other.panels)):
             target.update(source)
         self.prompts += other.prompts
+        for name, group in other.groups.items():  # modules may share a group
+            old = self.groups.get(name)
+            self.groups[name] = group if old is None else ToolGroup(
+                old.about, (*old.actions, *group.actions), old.columns or group.columns)
         for kind, items in other.contributed.items():
             self.contributed.setdefault(kind, {}).update(items)

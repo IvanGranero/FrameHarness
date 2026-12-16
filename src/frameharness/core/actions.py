@@ -53,6 +53,7 @@ class Action:
     effects: frozenset[str] = frozenset({"read"})
     menu: str = ""
     needs_cell_values: bool = False
+    for_model: bool = True  # False: a helper of the window, never offered to the model
 
     def __post_init__(self) -> None:
         if not NAME.match(self.name):

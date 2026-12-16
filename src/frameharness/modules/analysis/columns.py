@@ -6,13 +6,15 @@ import polars as pl
 
 from frameharness.core import Action, ActionError, ActionResult, Param
 
-from .expressions import sql_expression
+from .expressions import literal
 from .rows import DATASET, INTO, apply
 
 DTYPES = {"int64": pl.Int64, "uint64": pl.UInt64, "float64": pl.Float64, "string": pl.String, "boolean": pl.Boolean,
           "date": pl.Date, "datetime": pl.Datetime, "binary": pl.Binary, "categorical": pl.Categorical}
 WINDOWS = ("cum_sum", "cum_count", "cum_min", "cum_max", "rolling_mean", "rolling_sum", "rolling_min",
            "rolling_max", "diff", "shift")
+PAIRS = ("add", "subtract", "multiply", "divide", "remainder", "join_text")  # with a second column or a value
+SINGLES = ("uppercase", "lowercase", "text_length", "absolute", "round")
 FILLS = ("value", "forward", "backward", "min", "max", "mean", "zero")
 
 
@@ -48,10 +50,33 @@ def cast_column(ctx, dataset, column, dtype, into=None) -> ActionResult:
                  lambda lf: lf.with_columns(converted), message)
 
 
-def derive_column(ctx, dataset, name, expression, into=None) -> ActionResult:
-    expr = sql_expression(expression).alias(name)
-    return apply(ctx, dataset, into, "derive_column", {"name": name, "expression": expression},
-                 lambda lf: lf.with_columns(expr), f"Added column {name}")
+def derive_column(ctx, dataset, name, column, operation, other_column=None, value=None, into=None) -> ActionResult:
+    schema = ctx.workspace.get(dataset).schema()
+    col = pl.col(column)
+    if operation in PAIRS:
+        if (other_column is None) == (value is None):
+            raise ActionError(f"'{operation}' needs either other_column or value")
+        if operation == "join_text":
+            other = pl.col(other_column).cast(pl.String) if other_column else pl.lit(str(value))
+            expr = col.cast(pl.String) + other
+        else:
+            if other_column:
+                other = pl.col(other_column)
+            else:
+                dtype = schema[column]
+                other = literal(value, pl.Float64 if "." in str(value) else dtype)
+            method = {"add": "add", "subtract": "sub", "multiply": "mul", "divide": "truediv", "remainder": "mod"}
+            expr = getattr(col, method[operation])(other)
+    elif operation == "text_length":
+        expr = col.cast(pl.String).str.len_chars()
+    elif operation in ("uppercase", "lowercase"):
+        expr = getattr(col.cast(pl.String).str, f"to_{operation}")()
+    else:
+        expr = col.abs() if operation == "absolute" else col.round()
+    expr = expr.alias(name)
+    arguments = {"name": name, "column": column, "operation": operation, "other_column": other_column, "value": value}
+    return apply(ctx, dataset, into, "derive_column", arguments, lambda lf: lf.with_columns(expr),
+                 f"Added column {name}")
 
 
 def rank_column(ctx, dataset, column, name, method="ordinal", descending=False, into=None) -> ActionResult:
@@ -112,8 +137,12 @@ def register(api) -> None:
          Param("dtype", "enum", "New type", choices=(*DTYPES, "binary_from_hex")), INTO),
         cast_column, menu="Data"))
     api.add_action(Action(
-        "derive_column", "Derive column", "Add a column computed by one SQL expression over the columns.",
-        (DATASET, name, Param("expression", "str", "For example: length * 8, or UPPER(name)"), INTO),
+        "derive_column", "Derive column", "Add a column computed from a column and, for arithmetic or joining text, "
+        "a second column or a value.",
+        (DATASET, name, Param("column", "column", "Column"),
+         Param("operation", "enum", "What to compute", choices=(*PAIRS, *SINGLES)),
+         Param("other_column", "column", "Second column", required=False),
+         Param("value", "scalar", "Or a fixed value", required=False), INTO),
         derive_column, menu="Data"))
     api.add_action(Action(
         "rank_column", "Rank", "Add the rank of each value of a column.",

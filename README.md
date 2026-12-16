@@ -1,7 +1,7 @@
 # FrameHarness
 
 A desktop app to work on tables by chat or by clicking: tables on the left, chat on the right. Open a file, filter,
-reshape, join, query and plot it; every change is a step you can undo and export as a Python script. Packet capture
+reshape, join and plot it; every change is a step you can undo and export as a Python script. Packet capture
 and CAN analysis are included as modules.
 
 ## Install
@@ -31,18 +31,26 @@ Model calls cost money. The status bar shows the spend; Settings has a spending 
 **What the model sees:** column names and types, row counts, and small capped samples and summaries. Turn off
 "Send cell values" in Settings to send no cell values at all. File names, dataset names and column names are still sent.
 
+**Python the model writes** runs only after you approve it, and only in a
+[bubblewrap](https://github.com/containers/bubblewrap) sandbox (`sudo apt install bubblewrap`): no network, none of your
+files or environment variables, and only copies of the datasets it names. Without a sandbox it does not run. It is not
+offered when cell values are not sent. Nothing the model writes runs inside the app itself.
+
+**Tools** are offered as needed: the model starts with a few and loads groups when it needs them, or gets them because
+of the data you opened.
+
 **What needs your approval** when the model asks: opening a file, writing a file, saving a plot, removing a dataset
-and starting a capture or CAN monitor. The model cannot run Python. Its SQL is limited to one read-only `SELECT` over
-your loaded datasets. Text inside your data can try to steer a model; read an approval card before you allow it.
+and starting a capture or CAN monitor, and running code. Text inside your data can try to steer a model; read an approval card before you allow it.
 
 ## Working with data
 
-- **Open and export:** CSV, TSV, Parquet, JSON, NDJSON, Excel, pcap/pcapng, CAN logs (`.log`). Export never replaces
+- **Open and export:** CSV, TSV, Parquet, JSON, NDJSON, Excel, pcap/pcapng, CAN logs (`.log`), DBC (opens as its list of messages). Export never replaces
   a file unless you say so.
 - **Change:** the Data, Dataset and Find menus. A change adds a step (History tab, Undo and Redo) or, if you give a
   new name, a new dataset.
 - **Filter quickly:** pick a column in the Filters panel and click a value. Click a column header to sort.
-- **SQL:** the SQL tab. The result is a new dataset.
+- **Search:** the box above the filters (Ctrl+F). Type words, part of a value, bytes such as `27 01`, or a pattern;
+  the app works out how to match. It ignores case. An empty box clears the search.
 - **Plot:** the Plot menu: line, scatter, stack, bar, pie, histogram, heatmap, box, event and network graph. Large data
   is reduced for drawing, and the panel says when it was.
 - **Script:** File → Export script writes `app.run(...)` calls. Run it with the venv's Python. Live captures cannot be
@@ -53,6 +61,8 @@ Shortcuts: Ctrl+K commands, Ctrl+O open, Ctrl+L chat, Ctrl+Z / Ctrl+Shift+Z undo
 ## Packets and CAN
 
 - **Capture** needs one-time setup: see [docs/capture-setup.md](docs/capture-setup.md). Do not run the app as root.
+- **DBC** (Data → Decode with DBC) turns CAN frames into named signals with their sending module. A J1939 database
+  matches only the exact identifiers it lists.
 - **CAN monitor** listens on a SocketCAN interface such as `can0` or `vcan0`. It never sends.
 - **Decoders** (Data → Decode protocol): `uds`, `doip`, `someip`, `j1939`.
 

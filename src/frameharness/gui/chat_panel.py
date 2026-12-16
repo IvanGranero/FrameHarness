@@ -142,9 +142,8 @@ class ChatPanel(QFrame):
         try:
             if self._agent is None:
                 self._agent = self._make_agent(self._approve)
-            async with self._agent.send(text, active_dataset=dataset) as run:
-                async for event in run:
-                    self._event.emit(event.kind, dict(event.data))
+            async for event in self._agent.converse(text, active_dataset=dataset):
+                self._event.emit(event.kind, dict(event.data))
         except asyncio.CancelledError:
             outcome = "cancelled"
         except Exception as exc:  # noqa: BLE001 - shown in the chat
@@ -156,7 +155,11 @@ class ChatPanel(QFrame):
     async def _approve(self, name: str, arguments) -> bool:
         action = self.app.registry.actions.get(name)
         token = uuid.uuid4().hex
-        detail = json.dumps(dict(arguments), indent=2, ensure_ascii=False, default=str)
+        shown = dict(arguments)
+        code = shown.pop("code", None)  # read as code, not as one escaped line
+        detail = json.dumps(shown, indent=2, ensure_ascii=False, default=str)
+        if code is not None:
+            detail = f"{code}\n\n{detail}\n\nIt runs in a sandbox: no network, and only copies of the listed datasets."
         if "path" in arguments and action is not None and "network" in action.effects:
             detail += "\n\nThe contents may then be sent to the model."
         future = asyncio.get_running_loop().create_future()

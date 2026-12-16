@@ -457,4 +457,10 @@ phase tick the boxes, note what was not verified, and commit the file with the c
 - Final check on this machine: launcher starts offscreen; six modules load with no failures; `list_interfaces` works
   with the real `dumpcap`; starting a capture and a CAN monitor fails with a clear message (no permission, no `can0`).
   **Not verified:** click-through on a real display, a live model call, live capture, CAN hardware.
-
+- At the user's request, SQL support was removed (the `sql` action, the SQL tab, SQL expressions) and replaces what
+  this plan says about it. `derive_column` takes a column, an operation and a second column or value. `search` has no
+  mode: it matches the text ignoring case, and bytes in binary columns, and tries a pattern only if that finds nothing.
+- At the user's request: tool groups (progressive disclosure, application side; PyHarness pin unchanged), a `code`
+  module (`run_python` in PyHarness's bubblewrap sandbox, approval each time) and a `dbc` module (cantools). The
+  sandbox replaces the plan's "the model cannot run code"; the app still never evaluates model text in its own process.
+  Not done: multi-frame reassembly, search agent, investigation agent.

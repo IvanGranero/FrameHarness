@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import polars as pl
 
 from frameharness.core import Action, ActionError, ActionResult, Param, Step
@@ -37,33 +39,67 @@ def filter_value(ctx, dataset, column, value=None) -> ActionResult:
                  lambda lf: lf.filter(condition), f"Showing one value of {column}")
 
 
-def _search_expr(name: str, dtype: pl.DataType, text: str, mode: str) -> pl.Expr | None:
-    if dtype.is_nested():
-        return None
-    if mode == "hex":
-        if dtype not in (pl.Binary, pl.String):
-            return None
-        try:
-            needle = bytes.fromhex(text.replace(" ", "").replace(":", ""))
-        except ValueError:
-            raise ActionError("In hex mode the text is hex digits, for example '27 01'") from None
-        column = pl.col(name) if dtype == pl.Binary else pl.col(name).cast(pl.Binary)
-        return column.bin.contains(needle)
-    if dtype == pl.Binary:
-        if mode == "text":
-            return pl.col(name).bin.contains(text.encode())
-        return latin1(name).str.contains(text)
-    return pl.col(name).cast(pl.String).str.contains(text, literal=mode == "text")
+def _hex_bytes(text: str) -> bytes | None:
+    """``text`` as bytes when it is written like bytes: '27 01', '27:01' or '0x2701'."""
+    digits = re.sub(r"[\s:]", "", text.strip().removeprefix("0x"))
+    return bytes.fromhex(digits) if re.fullmatch(r"(?:[0-9a-fA-F]{2})+", digits) else None
 
 
-def search(ctx, dataset, text, mode="text", columns=None, into=None) -> ActionResult:
-    schema = ctx.workspace.get(dataset).schema()
-    parts = [e for name in columns or schema if (e := _search_expr(name, schema[name], text, mode)) is not None]
-    if not parts:
-        raise ActionError("None of the columns can be searched this way")
-    found = pl.any_horizontal([p.fill_null(False) for p in parts])
-    return apply(ctx, dataset, into, "search", {"text": text, "mode": mode, "columns": columns},
-                 lambda lf: lf.filter(found), "Searched")
+def _is_pattern(text: str) -> bool:
+    if not re.search(r"[\\^$.|?*+()\[\]{}]", text):
+        return False
+    try:
+        pl.Series([""]).str.contains(text)
+    except pl.exceptions.ComputeError:
+        return False
+    return True
+
+
+def _any(parts: list[pl.Expr]) -> pl.Expr:
+    return pl.any_horizontal([part.fill_null(False) for part in parts])
+
+
+def _search(schema: pl.Schema, names: list[str], text: str, lf: pl.LazyFrame) -> tuple[pl.Expr, int, str]:
+    """(condition, matching rows, how they matched). The text is looked for as written, ignoring case, and as bytes
+    in binary columns; only when that finds nothing is it tried as a pattern."""
+    names = [n for n in names if not schema[n].is_nested()]
+    if not names:
+        raise ActionError("None of the columns can be searched")
+    binary = [n for n in names if schema[n] == pl.Binary]
+    texts = [latin1(n) if n in binary else pl.col(n).cast(pl.String) for n in names]
+
+    def count(condition: pl.Expr) -> int:
+        return lf.filter(condition).select(pl.len()).collect().item()
+
+    needle = text.encode().decode("latin-1").lower()
+    parts = [expr.str.to_lowercase().str.contains(text.lower() if n not in binary else needle, literal=True)
+             for n, expr in zip(names, texts)]
+    how = "the text"
+    raw = _hex_bytes(text)
+    if raw is not None and binary:
+        parts += [pl.col(n).bin.contains(raw) for n in binary]
+        how = "the text or the bytes"
+    condition = _any(parts)
+    found = count(condition)
+    if not found and _is_pattern(text):
+        condition = _any([expr.str.contains(f"(?i){text}") for expr in texts])
+        found, how = count(condition), "it as a pattern"
+    return condition, found, how
+
+
+def search(ctx, dataset, text, columns=None, replace_previous=False, into=None) -> ActionResult:
+    if not text:
+        raise ActionError("Give something to search for")
+    source = ctx.workspace.get(dataset)
+    if replace_previous and not into and source.steps and source.steps[-1].action == "search":
+        ctx.workspace.undo(dataset)
+    source = ctx.workspace.get(dataset)
+    schema = source.schema()
+    condition, found, how = _search(schema, list(columns or schema), text, source.lazy())
+    message = f"{found:,} row(s) match {how}" if found else "No rows match"
+    return apply(ctx, dataset, into, "search",
+                 {"text": text, "columns": columns, "replace_previous": replace_previous},
+                 lambda lf: lf.filter(condition), message)
 
 
 def sort_rows(ctx, dataset, keys, replace_previous=False, into=None) -> ActionResult:
@@ -88,12 +124,13 @@ def drop_nulls(ctx, dataset, columns=None, into=None) -> ActionResult:
 
 def register(api) -> None:
     api.add_action(Action(
-        "search", "Search", "Keep the rows where any of the columns contains the text.",
+        "search", "Search", "Keep the rows that contain something. Give it as you would say it: words, part of a "
+        "value, bytes such as '27 01', or a pattern. How to match is worked out from the text.",
         (DATASET,
-         Param("text", "str", "Text, regular expression, or hex bytes such as '27 01'"),
-         Param("mode", "enum", "text: as written. regex: regular expression. hex: bytes, searched in binary and text "
-               "columns", required=False, default="text", choices=("text", "regex", "hex")),
+         Param("text", "str", "What to look for"),
          Param("columns", "columns", "Columns to search; all when omitted", required=False),
+         Param("replace_previous", "bool", "Take the place of a search made just before", required=False,
+               default=False),
          INTO),
         search, menu="Find"))
     api.add_action(Action(
@@ -118,7 +155,7 @@ def register(api) -> None:
         "filter_value", "Quick filter", "Show the rows with one value in a column; replaces the previous quick filter.",
         (DATASET, Param("column", "column", "Column"),
          Param("value", "scalar", "The value; omitted shows the rows where it is null", required=False)),
-        filter_value))
+        filter_value, for_model=False))
     api.add_action(Action(
         "filter_rows", "Filter rows", "Keep the rows that meet the conditions.",
         (DATASET,

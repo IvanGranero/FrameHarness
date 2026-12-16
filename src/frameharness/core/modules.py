@@ -9,7 +9,7 @@ from importlib.metadata import EntryPoint, entry_points
 from typing import Any
 
 from .actions import Action
-from .registries import PanelSpec, Reader, Registry, Writer
+from .registries import PanelSpec, Reader, Registry, ToolGroup, Writer
 
 logger = logging.getLogger(__name__)
 GROUP = "frameharness.modules"
@@ -43,6 +43,11 @@ class ModuleAPI:
 
     def add_panel(self, panel: PanelSpec) -> None:
         self._add(self.registry.panels, panel.id, panel)
+
+    def add_group(self, name: str, about: str, actions: Iterable[str], columns: Iterable[str] = ()) -> None:
+        """Offer these actions to the model only on request, or when the data has ``columns``. An action in no group
+        is always offered."""
+        self._add(self.registry.groups, name, ToolGroup(about, tuple(actions), tuple(columns)))
 
     def add_prompt(self, text: str) -> None:
         self.registry.prompts.append(text)

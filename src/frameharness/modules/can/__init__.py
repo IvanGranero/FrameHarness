@@ -34,6 +34,8 @@ def register(api) -> None:
     api.add_action(Action(
         "plot_messages_per_id", "Messages per identifier", "Bar chart of how many frames each CAN identifier sent.",
         (Param("dataset", "dataset", "Dataset"),), plot_messages_per_id, menu="Plot"))
+    api.add_group("can", "live CAN monitoring and messages per identifier",
+                  ("start_can_monitor", "stop_can_monitor", "plot_messages_per_id"), columns=("can_id",))
     api.add_prompt("CAN datasets have columns time, interface, identifier (hex text such as 0x1a0), can_id (integer), "
                    "extended, rtr, fd, fd_flags, length and data (payload bytes).")
     api.add_panel(PanelSpec("can_ids", "CAN IDs", "left", _panel))

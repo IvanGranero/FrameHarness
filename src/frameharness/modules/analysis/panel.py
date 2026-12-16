@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import polars as pl
 from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
-    QComboBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout, QWidget,
+    QComboBox, QLabel, QLineEdit, QListWidget, QListWidgetItem, QVBoxLayout, QWidget,
 )
 
 from frameharness.gui.extension import PanelHost
@@ -28,10 +29,18 @@ class FilterPanel(QWidget):
         self._shown: tuple | None = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search all columns…  (Ctrl+F)")
+        self.search.setAccessibleName("Search all columns")
+        self.search.setClearButtonEnabled(True)
+        self.search.returnPressed.connect(self.run_search)
+        QShortcut(QKeySequence.StandardKey.Find, self, context=Qt.ShortcutContext.WindowShortcut).activated.connect(
+            self._focus_search)
         self.column = QComboBox()
         self.values = QListWidget()
         self.note = QLabel()
         self.note.setWordWrap(True)
+        layout.addWidget(self.search)
         layout.addWidget(self.column)
         layout.addWidget(self.values, 1)
         layout.addWidget(self.note)
@@ -42,6 +51,24 @@ class FilterPanel(QWidget):
         self.column.currentTextChanged.connect(lambda _text: self._load_values())
         self.values.currentItemChanged.connect(lambda *_: self._debounce.start())
         host.dataset_changed.connect(self.refresh)
+
+    def _focus_search(self) -> None:
+        self.host.show_panel("filters")
+        self.search.setFocus(Qt.FocusReason.ShortcutFocusReason)
+        self.search.selectAll()
+
+    def run_search(self) -> None:
+        """Each search takes the place of the one before; an empty box takes the search away."""
+        name = self.host.active_dataset()
+        if not name:
+            return
+        text = self.search.text().strip()
+        if text:
+            self.host.run_action("search", {"dataset": name, "text": text, "replace_previous": True})
+            return
+        steps = self.host.dataset(name).steps
+        if steps and steps[-1].action == "search":
+            self.host.run_action("undo", {"dataset": name})
 
     def _source(self):
         """The active dataset and how many of its steps come before the quick filter."""
@@ -117,33 +144,3 @@ class FilterPanel(QWidget):
         if chosen[0] is not None:
             arguments["value"] = chosen[0]
         self.host.run_action("filter_value", arguments, on_done=lambda _r: None)
-
-
-class SqlBar(QWidget):
-    """One read-only query over the datasets; the result is a new dataset."""
-
-    def __init__(self, host: PanelHost) -> None:
-        super().__init__()
-        self.host = host
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(6, 6, 6, 6)
-        row = QHBoxLayout()
-        self.query = QLineEdit()
-        self.query.setPlaceholderText("SELECT … FROM a_dataset")
-        self.query.setAccessibleName("SQL query")
-        run = QPushButton("Run")
-        row.addWidget(self.query, 1)
-        row.addWidget(run)
-        layout.addLayout(row)
-        layout.addStretch(1)
-        run.clicked.connect(self.run)
-        self.query.returnPressed.connect(self.run)
-
-    def run(self) -> None:
-        query = self.query.text().strip()
-        if not query:
-            return
-        taken, number = set(self.host.dataset_names()), 1
-        while f"query_{number}" in taken:
-            number += 1
-        self.host.run_action("sql", {"query": query, "into": f"query_{number}"}, on_done=lambda _result: None)

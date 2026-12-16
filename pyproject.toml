@@ -19,7 +19,8 @@ gui = ["PyQt6>=6.12.1", "keyring>=25.7.0"]
 excel = ["fastexcel>=0.22.0", "xlsxwriter>=3.3.6"]
 plot = ["matplotlib>=3.11.2", "networkx>=3.7", "numpy>=2.5.5"]
 network = ["scapy>=2.8.0"]
-all = ["frameharness[gui,excel,plot,network]"]
+dbc = ["cantools>=46.0.0"]
+all = ["frameharness[gui,excel,plot,network,dbc]"]
 dev = ["pytest>=9.2.0"]
 
 [project.scripts]
@@ -32,6 +33,8 @@ plot = "frameharness.modules.plot:register"
 decoders = "frameharness.modules.decoders:register"
 network = "frameharness.modules.network:register"
 can = "frameharness.modules.can:register"
+dbc = "frameharness.modules.dbc:register"
+code = "frameharness.modules.code:register"
 
 [tool.setuptools.packages.find]
 where = ["src"]

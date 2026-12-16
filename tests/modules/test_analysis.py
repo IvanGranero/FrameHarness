@@ -23,10 +23,10 @@ def run(app, action, **arguments):
 
 @pytest.mark.parametrize("arguments, ids", [
     ({"text": "alph"}, [1, 3]),
-    ({"text": "^br", "mode": "regex"}, [2]),
+    ({"text": "^br"}, [2]),
     ({"text": "hello", "columns": ["payload"]}, [1]),
-    ({"text": "27 01", "mode": "hex"}, [1]),
-    ({"text": r"\x00\x01", "mode": "regex", "columns": ["payload"]}, [2]),
+    ({"text": "27 01"}, [1]),
+    ({"text": r"\x00\x01", "columns": ["payload"]}, [2]),
 ])
 def test_search(frames, arguments, ids):
     assert run(frames, "search", **arguments)["id"].to_list() == ids
@@ -60,7 +60,7 @@ def test_cast_reports_lost_values(frames):
 
 
 def test_derive_rank_window_sort(frames):
-    assert run(frames, "derive_column", name="bits", expression="size * 8")["bits"].to_list() == [24, 64, 72, 16]
+    assert run(frames, "derive_column", name="bits", column="size", operation="multiply", value="8")["bits"].to_list() == [24, 64, 72, 16]
     assert run(frames, "rank_column", column="size", name="r")["r"].to_list() == [2, 3, 4, 1]
     assert run(frames, "window", column="size", function="cum_sum", name="total")["total"].to_list() == [3, 11, 20, 22]
     out = run(frames, "window", column="size", function="rolling_sum", name="roll", size=2)
@@ -107,9 +107,11 @@ def test_export_script_replays(app, csv_file, tmp_path):
 
     app.run("open_file", {"path": str(csv_file)})
     app.run("filter_rows", {"dataset": "frames", "conditions": [{"column": "length", "op": "gt", "value": "2"}]})
-    app.run("derive_column", {"dataset": "frames", "name": "twice", "expression": "length * 2"})
+    app.run("derive_column", {"dataset": "frames", "name": "twice", "column": "length", "operation": "multiply", "value": "2"})
     app.run("undo", {"dataset": "frames"})
-    app.run("sql", {"query": "SELECT name, count(*) AS n FROM frames GROUP BY name ORDER BY name", "into": "q"})
+    app.run("group_aggregate", {"dataset": "frames", "by": ["name"], "into": "q",
+                                "aggregations": [{"column": "id", "function": "count", "name": "n"}]})
+    app.run("sort_rows", {"dataset": "q", "keys": [{"column": "name"}]})
     script, out = tmp_path / "replay.py", tmp_path / "out.csv"
     app.run("export_script", {"path": str(script)})
     with pytest.raises(ActionError, match="exists"):
@@ -117,3 +119,21 @@ def test_export_script_replays(app, csv_file, tmp_path):
     script.write_text(script.read_text() + f"app.run('export_file', {{'dataset': 'q', 'path': {str(out)!r}}})\n")
     subprocess.run([sys.executable, str(script)], check=True, cwd=tmp_path)
     assert pl.read_csv(out).equals(app.workspace.get("q").frame().cast({"n": pl.Int64}))
+
+
+def test_search_prefers_the_text_as_written_and_ignores_case(app):
+    app.workspace.add("s", pl.LazyFrame({"v": ["a.b", "axb", "ALPHA", "[1]"]}))
+    for text, expected, how in (("a.b", ["a.b"], "the text"), ("alpha", ["ALPHA"], "the text"),
+                                ("[1]", ["[1]"], "the text"), ("^a.b$", ["a.b", "axb"], "pattern")):
+        result = app.run("search", {"dataset": "s", "text": text, "replace_previous": True})
+        assert app.workspace.get("s").frame()["v"].to_list() == expected and how in result.message
+    assert len(app.workspace.get("s").steps) == 1
+    assert app.run("search", {"dataset": "s", "text": "(", "replace_previous": True}).message == "No rows match"
+
+
+def test_derive_operations(frames):
+    assert run(frames, "derive_column", name="n", column="name", operation="uppercase")["n"][0] == "ALPHA"
+    assert run(frames, "derive_column", name="s", column="size", operation="add", other_column="id")["s"][0] == 4
+    assert run(frames, "derive_column", name="j", column="name", operation="join_text", value="!")["j"][0] == "alpha!"
+    with pytest.raises(ActionError, match="either"):
+        frames.run("derive_column", {"dataset": "t", "name": "x", "column": "size", "operation": "add"})

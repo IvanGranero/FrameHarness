@@ -1,4 +1,4 @@
-"""Typed conditions and SQL expressions as Polars expressions. Nothing here evaluates Python text."""
+"""Typed conditions as Polars expressions. Nothing here evaluates text as code."""
 
 from __future__ import annotations
 
@@ -91,11 +91,3 @@ def condition_expr(schema: pl.Schema, column: str, op: str, value=None, values=N
     if dtype == pl.Categorical or dtype == pl.Enum:
         col = col.cast(pl.String)
     return {"eq": col.eq, "ne": col.ne, "lt": col.lt, "le": col.le, "gt": col.gt, "ge": col.ge}[op](other)
-
-
-def sql_expression(text: str) -> pl.Expr:
-    """One SQL expression over the columns, for example ``length * 8 + 1``. It has no table, so it reads nothing else."""
-    try:
-        return pl.sql_expr(text)
-    except Exception as exc:  # noqa: BLE001 - the parser's message quotes the expression, not the data
-        raise ActionError(f"Cannot read the expression: {exc}") from None

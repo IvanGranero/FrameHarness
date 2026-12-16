@@ -11,7 +11,7 @@ from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPlainTextEdit, QPushBu
 
 from . import theme
 
-DETAIL_CHARS = 4000
+DETAIL_CHARS = 100_000  # what is approved is shown whole; the box scrolls
 
 
 @dataclass(frozen=True)

@@ -35,8 +35,12 @@ shows why in the status bar. Start from [examples/](examples/):
 
 ## The API
 
-`register(api)` can call `add_action`, `add_reader`, `add_writer`, `add_panel`, `add_prompt` (a line for the model's
+`register(api)` can call `add_group`, `add_action`, `add_reader`, `add_writer`, `add_panel`, `add_prompt` (a line for the model's
 instructions) and `contribute(kind, name, item)` to offer something to another module.
+
+**Tool groups.** `add_group(name, about, actions, columns=())` keeps actions out of the model's tool list until it
+loads the group, or a dataset has all of `columns`. Actions in no group are always offered, so group anything that is
+not needed for most requests. `Action(for_model=False)` never offers one.
 
 **Actions.** `handler(ctx, **arguments)` returns an `ActionResult`. Parameter kinds: `str int float bool scalar
 dataset column columns path enum strings scalars objects`. Arguments are checked before the handler runs.

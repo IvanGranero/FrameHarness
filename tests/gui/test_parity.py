@@ -73,14 +73,16 @@ def test_counts_and_filter_list_follow_the_data(app, make_window):
     assert "Total 4 · Showing 3 (75.0%)" in window.status.counts.text() and panel.values.count() == 3
 
 
-def test_sql_bar_and_palette(app, make_window):
+def test_search_box_and_palette(app, make_window):
     window = make_window(app)
-    open_frame(window, app, pl.DataFrame({"n": [1, 2]}))
-    window.panels["sql"].query.setText("SELECT n FROM t WHERE n > 1")
-    window.panels["sql"].run()
-    for _ in range(3):
-        window.jobs.wait_idle()
-    assert window.active_dataset() == "query_1" and window.model.rowCount() == 1
+    open_frame(window, app, pl.DataFrame({"name": ["alpha", "bravo", "charlie"]}))
+    box = window.panels["filters"].search
+    for text, rows in (("BRA", 1), ("ar", 1), ("", 3)):  # each search replaces the one before; empty clears
+        box.setText(text)
+        box.returnPressed.emit()
+        for _ in range(3):
+            window.jobs.wait_idle()
+        assert window.model.rowCount() == rows
     labels = [c.label for c in window.commands()]
     assert "Filter rows…" in labels and "Join…" in labels and "Settings…" in labels
 

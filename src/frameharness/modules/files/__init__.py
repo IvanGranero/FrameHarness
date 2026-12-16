@@ -77,3 +77,4 @@ def register(api) -> None:
         (Param("dataset", "dataset", "Dataset"), Param("path", "path", "File to write"), fmt,
          Param("overwrite", "bool", "Replace an existing file", required=False, default=False)),
         export_file, effects=frozenset({"write"}), menu="File"))
+    api.add_group("manage", "rename, remove, redo and export", ("export_file",))
