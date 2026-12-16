@@ -14,10 +14,12 @@ def _filters(host):
 def register(api) -> None:
     for part in (rows, columns, aggregate, combine, strings):
         part.register(api)
-    api.add_group("columns", "add, choose and convert columns, fill or drop nulls, rank, running totals",
-                  ("select_columns", "rename_columns", "cast_column", "derive_column", "rank_column", "window",
-                   "fill_nulls", "drop_nulls", "deduplicate"))
-    api.add_group("combine", "group and total, pivot, join (lookups), stack",
-                  ("group_aggregate", "pivot_table", "unpivot", "join_datasets", "concat_datasets"))
-    api.add_group("text", "readable text and Base64 inside binary data", ("extract_strings", "decode_base64"))
+    # select_columns, derive_column, group_aggregate and join_datasets are common enough to be always offered.
+    api.add_group("columns", "rename or convert columns, fill or drop missing values, remove duplicate rows, rank, "
+                  "running totals, moving averages, differences between rows",
+                  ("rename_columns", "cast_column", "rank_column", "window", "fill_nulls", "drop_nulls",
+                   "deduplicate"))
+    api.add_group("combine", "pivot tables (cross-tabs), unpivot, stack several datasets into one",
+                  ("pivot_table", "unpivot", "concat_datasets"))
+    api.add_group("text", "find readable text inside binary data, decode Base64", ("extract_strings", "decode_base64"))
     api.add_panel(PanelSpec("filters", "Filters", "left", _filters))

@@ -18,14 +18,15 @@ def test_a_loaded_group_appears_in_a_following_turn(app):
     app.workspace.add("t", pl.LazyFrame({"n": [1, 2]}))
     model = ScriptedModel([
         ScriptedReply(calls=[ScriptedCall("1", "load_tools", {"group": "combine"})]), "Loading.",
-        ScriptedReply(calls=[ScriptedCall("2", "group_aggregate", {
-            "dataset": "t", "by": ["n"], "aggregations": [{"column": "n", "function": "count", "name": "c"}],
-            "into": "g"})]), "Done.",
+        ScriptedReply(calls=[ScriptedCall("2", "concat_datasets", {"datasets": ["t", "t"], "into": "g", "how": None})]),
+        "Done.",
     ])
-    asyncio.run(talk(ChatAgent(app, model, approve=lambda *_: False), "count by n"))
+    asyncio.run(talk(ChatAgent(app, model, approve=lambda *_: False), "stack t on itself"))
     first, third = offered(model.requests[0]), offered(model.requests[2])
-    assert {"search", "filter_rows", "load_tools"} <= first and "group_aggregate" not in first
-    assert "group_aggregate" in third and "plot" not in third
+    assert first == {"list_datasets", "describe_dataset", "value_counts", "undo", "open_file", "search",
+                     "sort_rows", "filter_rows", "select_columns", "derive_column", "group_aggregate",
+                     "join_datasets", "plot", "load_tools"}
+    assert third - first == {"pivot_table", "unpivot", "concat_datasets"}
     assert "filter_value" not in first and "g" in app.workspace.names()
 
 

@@ -41,4 +41,4 @@ def register(api) -> None:
         (Param("dataset", "dataset", "Dataset"), Param("decoder", "str", "Decoder name"),
          Param("into", "str", "Name of a new dataset for the result", required=False)),
         apply_decoder, menu="Data"))
-    api.add_group("decode", "protocol fields (UDS, DoIP, SOME/IP, J1939)", ("apply_decoder",), columns=("data",))
+    api.add_group("decode", "read protocol fields from payloads: diagnostics (UDS), DoIP, SOME/IP, J1939", ("apply_decoder",), columns=("data",))

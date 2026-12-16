@@ -101,5 +101,5 @@ def register(api, app: Any) -> None:
     ]
     for action in actions:
         api.add_action(action)
-    api.add_group("manage", "rename, remove, redo and export", ("rename_dataset", "remove_dataset", "redo",
-                                                               "export_script"))
+    api.add_group("manage", "rename or remove a dataset, redo, save data, a script or a chart to a file",
+                  ("rename_dataset", "remove_dataset", "redo", "export_script"))

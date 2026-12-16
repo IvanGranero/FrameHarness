@@ -42,7 +42,8 @@ def register(api) -> None:
          Param("ids", "strings", "Only these hexadecimal identifiers", required=False),
          Param("into", "str", "Name of the new dataset", required=False)),
         isotp.reassemble_isotp, menu="Data"))
-    api.add_group("can", "CAN: reassemble long messages (ISO-TP), live monitoring, messages per identifier",
+    api.add_group("can", "CAN bus: join long messages split over frames (module names, serial numbers, diagnostics), "
+                  "listen live, count messages per identifier",
                   ("reassemble_isotp", "start_can_monitor", "stop_can_monitor", "plot_messages_per_id"),
                   columns=("can_id",))
     api.add_prompt("CAN datasets have columns time, interface, identifier (hex text such as 0x1a0), can_id (integer), "

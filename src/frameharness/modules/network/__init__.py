@@ -44,7 +44,7 @@ def register(api) -> None:
     api.add_action(Action(
         "plot_messages_per_source", "Messages per source", "Bar chart of how many frames each source sent.",
         (Param("dataset", "dataset", "Dataset"),), plot_messages_per_source, menu="Plot"))
-    api.add_group("capture", "capture network packets", ("list_interfaces", "start_capture", "stop_capture",
+    api.add_group("capture", "record network traffic live from an interface, count packets per source", ("list_interfaces", "start_capture", "stop_capture",
                   "plot_messages_per_source"), columns=("raw", "linktype"))
     api.add_prompt("Capture datasets have columns time, source, destination, protocol, length, info, identifier "
                    "(destination port or CAN id), data (payload bytes) and raw (whole frame). Search data in hex mode.")

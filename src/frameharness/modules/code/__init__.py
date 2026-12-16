@@ -76,4 +76,4 @@ def register(api) -> None:
          Param("into", "str", "Name for the dataset made from result.parquet", required=False),
          Param("timeout_s", "int", "Seconds before it is stopped", required=False, default=60)),
         run_python, effects=frozenset({"exec"}), needs_cell_values=True))
-    api.add_group("code", "run your own Python in a sandbox, for what no other tool does", ("run_python",))
+    api.add_group("code", "write and run your own Python (sandboxed) when no other tool can do the job", ("run_python",))

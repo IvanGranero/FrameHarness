@@ -465,3 +465,4 @@ phase tick the boxes, note what was not verified, and commit the file with the c
   sandbox replaces the plan's "the model cannot run code"; the app still never evaluates model text in its own process.
   Done later: ISO-TP
   reassembly (normal addressing; not J1939 TP). Not done: search agent, investigation agent.
+- Fourteen tools are always offered. Search over reassembled ISO-TP messages is deferred to the search agent work.

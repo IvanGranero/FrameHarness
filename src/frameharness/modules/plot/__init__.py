@@ -69,5 +69,6 @@ def register(api) -> None:
         (Param("path", "path", "File to write"),
          Param("overwrite", "bool", "Replace an existing file", required=False, default=False)),
         export_plot, effects=frozenset({"write"}), menu="Plot"))
-    api.add_group("plot", "charts", ("plot", "export_plot"))
+    api.add_group("manage", "rename or remove a dataset, redo, save data, a script or a chart to a file",
+                  ("export_plot",))
     api.add_panel(PanelSpec("plot", "Plot", "tab", _panel))

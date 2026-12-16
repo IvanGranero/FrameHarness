@@ -78,7 +78,7 @@ def register(api) -> None:
         (Param("dataset", "dataset", "CAN dataset"), Param("path", "path", "DBC file"),
          Param("into", "str", "Name of the new dataset", required=False)),
         decode_dbc, effects=frozenset({"read", "network"}), menu="Data"))  # the file's names can reach the model
-    api.add_group("dbc", "decode CAN frames with a DBC file into named signals and sending modules", ("decode_dbc",),
+    api.add_group("dbc", "with a DBC file, turn CAN frames into named signals and see which module sends them", ("decode_dbc",),
                   columns=("can_id",))
     api.add_prompt("A CAN identifier alone does not say which module sent it. Say so unless a DBC file, a list from "
                    "the user or the traffic itself shows it, and name that evidence. open_file on a .dbc gives its "
