@@ -47,6 +47,7 @@ class ChatPanel(QFrame):
         self._queue: list[str] = []
         self.busy = False
         self.total_usd = 0.0
+        self._stale = False
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 14, 14, 14)
@@ -78,10 +79,37 @@ class ChatPanel(QFrame):
         self._asked.connect(self._show_approval)
         self._answered.connect(self._close_approval)
         self._finished.connect(self._turn_finished)
+        self._enable(make_agent is not None)
         if make_agent is None:
-            self.input.setEnabled(False)
-            self.send_button.setEnabled(False)
             self.view.add_note(unavailable)
+
+    def _enable(self, on: bool) -> None:
+        self.input.setEnabled(on)
+        self.send_button.setEnabled(on)
+
+    def set_agent(self, make_agent: Callable[..., ChatAgent] | None, unavailable: str) -> None:
+        """New model settings, without a restart. A running turn finishes with the old ones."""
+        was_on, self._make_agent = self._make_agent is not None, make_agent
+        if make_agent is not None and self.loop is None:
+            self.loop = CommandLoop()
+        self._enable(make_agent is not None)
+        if make_agent is None:
+            self._queue.clear()
+            self._show_queue()
+            self.view.add_note(unavailable)
+        elif not was_on:
+            self.view.add_note("Chat is on.")
+        if self.busy:
+            self._stale = True
+        else:
+            self._forget_agent()
+
+    def _forget_agent(self) -> None:
+        self._stale = False
+        if self._agent is not None:
+            self._close_client()
+            self._agent = None
+            self.view.add_note("Settings changed: a new conversation starts with the next message.")
 
     def submit(self) -> None:
         text = self.input.text().strip()
@@ -198,17 +226,12 @@ class ChatPanel(QFrame):
         self.busy = False
         self.stop_button.setEnabled(False)
         self.busy_changed.emit(False)
+        if self._stale:
+            self._forget_agent()
         if self._queue:
             text = self._queue.pop(0)
             self._show_queue()
             self._start(text)
-
-    def new_conversation(self) -> None:
-        """Forget the agent: the next message starts over with the current settings."""
-        if not self.busy and self._agent is not None:
-            self._close_client()
-            self._agent = None
-            self.view.add_note("Settings changed: a new conversation starts with the next message.")
 
     def focus_input(self) -> None:
         self.input.setFocus(Qt.FocusReason.ShortcutFocusReason)

@@ -19,10 +19,12 @@ venv/bin/frameharness
 
 Everything except chat works without a model. To turn chat on:
 
-1. Copy `models.example.json` to `models.json` (or `~/.config/frameharness/models.json`) and fill in your endpoint.
-   `FRAMEHARNESS_MODELS` can point somewhere else.
-2. Choose a model with `FRAMEHARNESS_MODEL="Provider/model"` or in **File → Settings**.
-3. Put the key in the `FRAMEHARNESS_API_KEY` environment variable. FrameHarness does not read `.env` files.
+1. Copy `models.example.json` to `models.json` and fill in your endpoint.
+2. In **File → Settings**, choose that file and a model, and type your API key. Chat turns on at once.
+
+The key is kept in the system keyring, never in a settings file. For scripted setups, `FRAMEHARNESS_MODELS` (a file
+path), `FRAMEHARNESS_MODEL` and `FRAMEHARNESS_API_KEY` override Settings. Without a picked file, `models.json` is
+looked for in the folder you start from, then in `~/.config/frameharness/`. FrameHarness does not read `.env` files.
 
 Model calls cost money. The status bar shows the spend; Settings has a spending limit per message.
 

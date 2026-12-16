@@ -34,8 +34,11 @@ class _Events(QObject):
 
 class MainWindow(QMainWindow):
     def __init__(self, app: App, settings: QSettings, *, make_agent: Callable[..., Any] | None = None,
-                 chat_unavailable: str = "Chat is off: no model is configured.") -> None:
+                 chat_unavailable: str = "Chat is off: no model is configured.",
+                 configure_chat: Callable[[], tuple] | None = None) -> None:
+        """``configure_chat()`` gives ``(make_agent, why)`` again after the model settings changed."""
         super().__init__()
+        self.configure_chat = configure_chat
         self.app = app
         self.settings = settings
         self.jobs = Jobs(self)

@@ -10,6 +10,20 @@ from frameharness.core import App  # noqa: E402
 CSV = "id,name,length\n1,alpha,3\n2,bravo,8\n3,alpha,9\n4,charlie,2\n"
 
 
+@pytest.fixture(autouse=True)
+def private_keyring(monkeypatch):
+    """No test reads or writes the user's keyring, or sees their FrameHarness variables."""
+    import keyring
+
+    stored = {}
+    monkeypatch.setattr(keyring, "get_password", lambda service, account: stored.get((service, account)))
+    monkeypatch.setattr(keyring, "set_password", lambda service, account, key: stored.update({(service, account): key}))
+    monkeypatch.setattr(keyring, "delete_password", lambda service, account: stored.pop((service, account), None))
+    for name in [n for n in os.environ if n.startswith("FRAMEHARNESS_")]:
+        monkeypatch.delenv(name)
+    return stored
+
+
 @pytest.fixture
 def csv_file(tmp_path) -> Path:
     path = tmp_path / "frames.csv"

@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
+from keyring.errors import KeyringError
 from PyQt6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QLabel, QVBoxLayout,
+    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
+    QLineEdit, QMessageBox, QPushButton, QVBoxLayout,
 )
+from pyharness import load_catalog
 
 from . import theme
+from .keys import forget_key, store_key, stored_key
 from .widget_behavior import configure_dialog
 from .zoom import ZOOM_LEVELS
 
@@ -22,12 +27,41 @@ class SettingsDialog(QDialog):
         settings = window.settings
         layout = QVBoxLayout(self)
         form = QFormLayout()
+        self.models_file = QLineEdit(settings.value("chat/modelsFile", "", type=str))
+        self.models_file.setReadOnly(True)
+        self.models_file.setAccessibleName("Models file")
+        self.choose = QPushButton("Choose…")
+        self.clear_file = QPushButton("Clear")
+        self.choose.clicked.connect(self._choose_models_file)
+        self.clear_file.clicked.connect(lambda: self.set_models_file(""))
+        row = QHBoxLayout()
+        row.addWidget(self.models_file, 1)
+        row.addWidget(self.choose)
+        row.addWidget(self.clear_file)
+        form.addRow("Models file", row)
         self.model = QComboBox()
         self.model.setEditable(True)
-        self.model.addItems(self._catalog_models())
-        self.model.setCurrentText(os.environ.get("FRAMEHARNESS_MODEL") or settings.value("chat/model", "", type=str))
         self.model.setEnabled("FRAMEHARNESS_MODEL" not in os.environ)
         form.addRow("Model (Provider/model)", self.model)
+        self.api_key = QLineEdit()
+        self.api_key.setEchoMode(QLineEdit.EchoMode.Password)
+        self.api_key.setAccessibleName("API key")
+        self.forget = QCheckBox("Forget the stored key")
+        stored = bool(stored_key())
+        self.forget.setVisible(stored)
+        if "FRAMEHARNESS_API_KEY" in os.environ:
+            self.api_key.setEnabled(False)
+            self.api_key.setPlaceholderText("Set by FRAMEHARNESS_API_KEY")
+        else:
+            self.api_key.setPlaceholderText("Stored in the system keyring; type to replace" if stored
+                                            else "Kept in the system keyring")
+        form.addRow("API key", self.api_key)
+        form.addRow("", self.forget)
+        if "FRAMEHARNESS_MODELS" in os.environ:
+            for widget in (self.choose, self.clear_file):
+                widget.setEnabled(False)
+            self.models_file.setText(os.environ["FRAMEHARNESS_MODELS"])
+        self._list_models(os.environ.get("FRAMEHARNESS_MODEL") or settings.value("chat/model", "", type=str))
         self.send_values = QCheckBox("Send cell values to the model (samples and summaries)")
         self.send_values.setChecked(window.app.settings.send_cell_values)
         form.addRow("Privacy", self.send_values)
@@ -59,24 +93,55 @@ class SettingsDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
-        self.resize(560, 420)
+        self.resize(620, 520)
 
-    def _catalog_models(self) -> list[str]:
-        from pyharness import load_catalog
+    def _choose_models_file(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Choose a models file", self.models_file.text(),
+                                              "Model catalog (*.json);;All files (*)")
+        if path:
+            self.set_models_file(path)
 
+    def set_models_file(self, path: str) -> None:
+        self.models_file.setText(path)
+        self._list_models(self.model.currentText())
+
+    def _list_models(self, current: str) -> None:
+        """Offer the models of the picked file, or of the one the app would find by itself."""
         from .launcher import models_path
 
-        path = models_path()
+        picked = self.models_file.text()
+        path = Path(picked) if picked else models_path(self._window.settings)
+        if not picked and str(path) == self._window.settings.value("chat/modelsFile", "", type=str):
+            path = None  # just cleared
         try:
-            return list(load_catalog(path)) if path else []
+            names = list(load_catalog(path)) if path else []
         except ValueError as error:
             self._window.show_error(str(error))
-            return []
+            names = []
+        self.model.clear()
+        self.model.addItems(names)
+        self.model.setCurrentText(current if current in names or not names else names[0])
 
     def accept(self) -> None:
         window, settings = self._window, self._window.settings
-        before = (settings.value("chat/model", "", type=str), window.app.settings.send_cell_values,
-                  settings.value("chat/maxUsd", 0.0, type=float))
+        key = self.api_key.text().strip()
+        try:  # first, so that a keyring that cannot be written leaves everything as it was
+            if key:
+                store_key(key)
+            elif self.forget.isChecked():
+                forget_key()
+        except (KeyringError, OSError) as error:
+            QMessageBox.warning(self, "The key was not saved",
+                                f"No usable system keyring: {error}\n\nSet FRAMEHARNESS_API_KEY instead.")
+            return
+
+        def chat_settings():
+            return (settings.value("chat/modelsFile", "", type=str), settings.value("chat/model", "", type=str),
+                    window.app.settings.send_cell_values, settings.value("chat/maxUsd", 0.0, type=float))
+
+        before = chat_settings()
+        if "FRAMEHARNESS_MODELS" not in os.environ:
+            settings.setValue("chat/modelsFile", self.models_file.text())
         if self.model.isEnabled():
             settings.setValue("chat/model", self.model.currentText().strip())
         settings.setValue("privacy/sendCellValues", self.send_values.isChecked())
@@ -84,7 +149,6 @@ class SettingsDialog(QDialog):
         settings.setValue("modules/disabled", [n for n, box in self.modules.items() if not box.isChecked()])
         window.app.settings.send_cell_values = self.send_values.isChecked()
         window.zoom.set_level(int(self.zoom.currentText().rstrip("%")))
-        after = (settings.value("chat/model", "", type=str), self.send_values.isChecked(), self.max_usd.value())
-        if before != after:
-            window.chat.new_conversation()
+        if window.configure_chat and (key or self.forget.isChecked() or chat_settings() != before):
+            window.chat.set_agent(*window.configure_chat())
         super().accept()

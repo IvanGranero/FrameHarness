@@ -15,7 +15,7 @@ requires-python = ">=3.12"
 dependencies = ["polars>=2.2.0,<3", "pyharness"]
 
 [project.optional-dependencies]
-gui = ["PyQt6>=6.12.1"]
+gui = ["PyQt6>=6.12.1", "keyring>=25.7.0"]
 excel = ["fastexcel>=0.22.0", "xlsxwriter>=3.3.6"]
 plot = ["matplotlib>=3.11.2", "networkx>=3.7", "numpy>=2.5.5"]
 network = ["scapy>=2.8.0"]
