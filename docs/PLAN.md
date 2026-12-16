@@ -421,7 +421,7 @@ phase tick the boxes, note what was not verified, and commit the file with the c
 - [x] Phase 2 files, analysis, history, export
 - [x] Phase 3 GUI parity
 - [x] Phase 4 plot
-- [ ] Phase 5a network
+- [x] Phase 5a network
 - [ ] Phase 5b can
 - [ ] Phase 6 contributors
 
@@ -442,3 +442,10 @@ phase tick the boxes, note what was not verified, and commit the file with the c
   at most 8 y columns, scatter 3. `export_plot` saves a light version of the latest plot. Matplotlib toolbar gives
   pan, zoom and pointer values; there are no custom tooltips. Panels with area "tab" sit in the bottom tabs and are
   given half the height when shown.
+- Phase 5a: **real capture was not run** (this user is not in the `wireshark` group); it was tested with a fake
+  `dumpcap` that emits a pcapng stream. Frames are read with `RawPcapReader` and dissected by `decode.py`. pcap export
+  is byte-for-byte for files written with microsecond times; nanosecond digits and the original on-wire length of
+  truncated frames are not kept; pcapng export keeps frames, link type and times, not the file's other blocks.
+  Decoders live in `network/protocols.py` and read the `data` column, so UDS also works on ISO-TP single frames
+  (multi-frame messages are not reassembled). A capture-only warning (frames dropped) is shown when the task ends.
+

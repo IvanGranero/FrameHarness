@@ -29,7 +29,7 @@ class PlotPanel(QWidget):
         host.result.connect(self._on_result)
 
     def _on_result(self, action: str, result) -> None:
-        if action != "plot":
+        if not result.data or "plot" not in result.data:  # "plot", or an action that drew through it
             return
         data = result.data["plot"]
         render(self.figure, data, DARK)

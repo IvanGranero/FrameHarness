@@ -29,6 +29,8 @@ frameharness = "frameharness.gui.launcher:main"
 files = "frameharness.modules.files:register"
 analysis = "frameharness.modules.analysis:register"
 plot = "frameharness.modules.plot:register"
+decoders = "frameharness.modules.decoders:register"
+network = "frameharness.modules.network:register"
 
 [tool.setuptools.packages.find]
 where = ["src"]
