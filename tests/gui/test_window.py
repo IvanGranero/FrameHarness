@@ -90,3 +90,30 @@ def test_history_shows_steps_and_undoes(app, csv_file, make_window):
     window.jobs.wait_idle()
     assert window.history.steps.count() == 1 and window.history.redo.isEnabled()
     assert window.model.row_values(0)["length"] == 3
+
+
+def test_chat_card_for_code_says_when_there_is_no_sandbox(app, make_window, qapp, monkeypatch):
+    from PyQt6.QtWidgets import QPushButton
+    from pyharness.testing import ScriptedCall, ScriptedModel, ScriptedReply
+
+    from frameharness.core.agent import ChatAgent
+    from frameharness.gui import chat_panel
+
+    monkeypatch.setattr(chat_panel, "detect_sandbox", lambda: (False, "bwrap is not installed"))
+
+    def factory(approve):
+        model = ScriptedModel([ScriptedReply(calls=[ScriptedCall("1", "run_python", {"code": "print(1)"})]), "Ok."])
+        return ChatAgent(app, model, approve=approve)
+
+    window = make_window(app, make_agent=factory)
+    window.chat.input.setText("count")
+    window.chat.submit()
+    deadline = time.time() + 10
+    while not window.chat.cards.cards and time.time() < deadline:
+        qapp.processEvents()
+    card = next(iter(window.chat.cards.cards.values()))
+    assert card.request.warning and "WITHOUT a sandbox" in card.request.title
+    assert card.request.detail.startswith("There is no sandbox here") and "print(1)" in card.request.detail
+    card.findChild(QPushButton, "approval_deny").click()
+    while window.chat.busy and time.time() < deadline:
+        qapp.processEvents()

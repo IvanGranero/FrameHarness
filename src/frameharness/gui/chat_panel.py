@@ -13,7 +13,8 @@ from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
 from frameharness.core.agent import ChatAgent
-from frameharness.core.investigate import ENDED, Investigation, summary_line
+from frameharness.core.investigate import ENDED, Investigation, detect_sandbox, summary_line
+from frameharness.core.sandbox_help import unsandboxed_warning
 
 from . import theme
 from .approval_card import ApprovalCards, ApprovalRequest
@@ -275,11 +276,18 @@ class ChatPanel(QFrame):
         shown = dict(arguments)
         code = shown.pop("code", None)  # read as code, not as one escaped line
         detail = json.dumps(shown, indent=2, ensure_ascii=False, default=str)
+        unsafe = False
         if code is not None:
-            detail = f"{code}\n\n{detail}\n\nIt runs in a sandbox: no network, and only copies of the listed datasets."
+            sandboxed, reason = detect_sandbox()
+            if sandboxed:
+                note = "It runs in a sandbox: no network, and only copies of the listed datasets."
+            else:
+                note, unsafe = unsandboxed_warning(reason), True
+            detail = f"{note}\n\n{code}\n\n{detail}"  # what is being agreed to first: the card shows a few lines
         if "path" in arguments and action is not None and "network" in action.effects:
             detail += "\n\nThe contents may then be sent to the model."
-        return await self._ask_user(f"Allow “{action.title if action else name}”?", detail)
+        title = "Run this script WITHOUT a sandbox?" if unsafe else f"Allow “{action.title if action else name}”?"
+        return await self._ask_user(title, detail, warning=unsafe)
 
     async def _ask_user(self, title: str, detail: str, *, allow_label: str = "Allow once",
                         warning: bool = False) -> bool:

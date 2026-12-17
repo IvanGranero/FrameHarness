@@ -16,3 +16,11 @@ def sandbox_hint(reason: str) -> str:
         return ("The system is refusing to let bubblewrap create its isolated network, which is typical of Ubuntu "
                 f"24.04 and later outside VS Code. It is a one-time fix: see {SETUP_DOC}.")
     return f"See {SETUP_DOC}."
+
+
+def unsandboxed_warning(reason: str) -> str:
+    """What a user must know before approving a script that runs without a sandbox."""
+    hint = sandbox_hint(reason)
+    return ("There is no sandbox here" + (f" ({reason})" if reason else "") + "." + (f" {hint}" if hint else "")
+            + " This script runs with YOUR permissions: it can read and change your files, use the network and see "
+            "your environment variables, an API key among them. Read it before you allow it.")

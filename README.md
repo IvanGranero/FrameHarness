@@ -31,9 +31,10 @@ Model calls cost money. The status bar shows the spend; Settings has a spending 
 **What the model sees:** column names and types, row counts, and small capped samples and summaries. Turn off
 "Send cell values" in Settings to send no cell values at all. File names, dataset names and column names are still sent.
 
-**Python the model writes** runs only after you approve it, and only in a
+**Python the model writes** runs only after you approve it, in a
 [bubblewrap](https://github.com/containers/bubblewrap) sandbox (`sudo apt install bubblewrap`): no network, none of your
-files or environment variables, and only copies of the datasets it names. Without a sandbox it does not run (on
+files or environment variables, and only copies of the datasets it names. Without a sandbox, chat and Investigate
+ask before every script and it then runs with your permissions, your environment variables included, so read it (on
 Ubuntu 24.04 and later it may need a one-time fix: [docs/sandbox-setup.md](docs/sandbox-setup.md)). It is not
 offered when cell values are not sent. Nothing the model writes runs inside the app itself.
 
@@ -46,7 +47,7 @@ is what stays (and what a follow-up chat message can use). It has only the tools
 The model, the most tool calls, minutes and spending (Settings → Investigate) are its own; one line shows where it is,
 Stop writes the report from what was found so far, and a second Stop ends it without one. Code asks once for the whole
 investigation, in the sandbox. **With no sandbox it asks before every script**, and then the script runs with your
-permissions, your environment variables included: read each one. Chat still refuses to run code without a sandbox.
+permissions, your environment variables included: read each one.
 With "Send cell values" off it still runs, but without code or samples.
 
 **Tools** are offered as needed: the model starts with a few and loads groups when it needs them, or gets them because

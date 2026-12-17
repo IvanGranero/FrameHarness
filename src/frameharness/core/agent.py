@@ -131,11 +131,17 @@ class ChatAgent:
         self._turn_groups: set[str] = set()  # those whose tools the running turn can call
         system = "\n\n".join([SYSTEM, *app.registry.prompts])
         self.session = Session(
-            model, build_tools(app, self._cancel, self._loaded, lambda: self._turn_groups),
+            model, build_tools(app, self._cancel, self._loaded, lambda: self._turn_groups, runner=self._run_action),
             policy or DEFAULT_POLICY, system=system, pricing=pricing,
             approve=approve, transcript=transcript, compaction=Compaction(max_tokens=60_000),
             unavailable=self._unavailable,
         )
+
+    def _run_action(self, name: str, arguments: dict[str, Any]) -> ActionResult:
+        # ``unsandboxed_code`` is safe to grant here only because the session asks the user before every ``exec``
+        # call, and the card says whether a sandbox is there. A sandbox that exists is always used.
+        allow = {"unsandboxed_code"} if name == "run_python" else ()
+        return self.app.run(name, arguments, origin="model", cancel=self._cancel, allow=allow)
 
     def cost(self, usage: Mapping[str, Any]) -> float:
         """What one ``usage`` event cost in USD, 0 without prices."""

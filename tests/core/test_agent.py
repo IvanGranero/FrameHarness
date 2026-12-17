@@ -60,3 +60,24 @@ def test_each_request_starts_with_the_datasets(app, csv_file):
                 and m["role"] == "user")
     assert '"frames" (active), 4 rows: "id" Int64, "name" String, "length" Int64' in sent and sent.endswith("do it")
     assert "alpha" not in sent and "list_datasets" not in model.requests[0]["tools"]
+
+
+def test_chat_runs_code_without_a_sandbox_only_when_the_user_allows_it(app, csv_file):
+    from dataclasses import replace
+
+    import polars as pl
+
+    from frameharness.core import ActionResult
+
+    seen = []
+
+    def handler(ctx, code, datasets=None, into=None, timeout_s=60):
+        seen.append(ctx.allow)
+        return ActionResult("Ran the code", values=[{"output": "ok"}])
+
+    app.registry.actions["run_python"] = replace(app.registry.actions["run_python"], handler=handler)
+    result, _, asked = converse(app, [call("run_python", {"code": "print(1)"}), "Done."])
+    assert result.text == "Done." and asked == ["run_python"] and seen == [{"unsandboxed_code"}]
+    seen.clear()
+    converse(app, [call("run_python", {"code": "print(1)"}), "No."], allow=False)
+    assert seen == []  # denied: nothing ran

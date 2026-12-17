@@ -22,7 +22,7 @@ from pyharness.usage import TokenTracker
 
 from .actions import Action
 from .agent import build_tools, describe_workspace
-from .sandbox_help import sandbox_hint
+from .sandbox_help import unsandboxed_warning
 from .app import App
 from .errors import ActionError
 from .settings import CoreSettings
@@ -115,12 +115,7 @@ class CodeRequest:
                     "variables, and only copies of the datasets it names, so nothing it does changes your data. "
                     "Datasets it makes are deleted when the investigation ends.")
         else:
-            hint = sandbox_hint(self.reason)
-            note = ("There is no sandbox here" + (f" ({self.reason})" if self.reason else "") + "."
-                    + (f" {hint}" if hint else "") + " This script runs "
-                    "with YOUR permissions: it can read and change your files, use the network and see your "
-                    "environment variables, an API key among them. Read it before you allow it. You are asked "
-                    "again for every script.")
+            note = unsandboxed_warning(self.reason) + " You are asked again for every script."
         datasets = f"Datasets it reads: {', '.join(self.datasets)}\n\n" if self.datasets else ""
         # What is being agreed to comes first: the card shows a few lines and the script can be long.
         return f"{note}\n\n{datasets}--- the script ---\n{self.code}"

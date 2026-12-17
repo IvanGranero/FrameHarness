@@ -2,8 +2,7 @@
 
 The Python the model writes (`run_python`, and Investigate) runs in a [bubblewrap](https://github.com/containers/bubblewrap)
 sandbox: no network, none of your files or environment variables, and only copies of the datasets it names.
-Without it, chat refuses to run code, and Investigate asks you before **every** script and runs it with your own
-permissions.
+Without it, chat and Investigate ask you before **every** script and run it with your own permissions.
 
 ## 1. Install bubblewrap
 

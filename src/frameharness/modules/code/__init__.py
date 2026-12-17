@@ -79,8 +79,9 @@ def run_python(ctx, code, datasets=None, into=None, timeout_s=60) -> ActionResul
 def register(api) -> None:
     api.add_action(Action(
         "run_python", "Run Python",
-        "Run Python with polars in a sandbox (no network, no access to the user's files), for anything the other "
-        "actions cannot do. Each dataset listed is "
+        "Run Python with polars, for anything the other "
+        "actions cannot do. It runs in a sandbox (no network, no access to the user's files) when the system has one; "
+        "otherwise the user reads and approves each script and it runs with their permissions. Each dataset listed is "
         "readable as '<name>.parquet' in the working directory. Print what you want to see; write 'result.parquet' "
         "to make a new dataset.",
         (Param("code", "str", "The Python program"),
