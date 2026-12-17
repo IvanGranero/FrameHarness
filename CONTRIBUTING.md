@@ -83,4 +83,16 @@ venv/bin/python scripts/check_layers.py
 QT_QPA_PLATFORM=offscreen venv/bin/python -m pytest -q
 ```
 
-Tests run offline: use `pyharness.testing.ScriptedModel` for chat. Never use the real `QSettings` or interfaces.
+Tests run offline: use `pyharness.testing.ScriptedModel` for chat.
+
+**Measuring Investigate.** `tests/investigation_cases.py` holds seven cases with known answers (generated CAN logs and a
+CSV), deterministic checks and a runner; the offline tests prove the data holds the answers and that the scorer accepts
+a good report and rejects a bad one. To measure a real model (this **costs money**, so it needs `--confirm-cost`):
+
+```sh
+venv/bin/python scripts/eval_investigation.py --list
+FRAMEHARNESS_API_KEY=... venv/bin/python scripts/eval_investigation.py --model Provider/model --runs 3 --confirm-cost
+```
+
+Several `--model` options compare models on the same cases; results go to `eval_results/` (JSON per run and a
+`summary.md`). The key comes only from the environment. Never use the real `QSettings` or interfaces.

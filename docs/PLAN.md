@@ -495,7 +495,11 @@ Plan: `~/.claude/plans/` (Investigate mode). Phases: 1 PyHarness `finish`; 2 sma
 - [x] Phase 1: PyHarness `AgentRun.finish()` and `finish_notice` as a function of the reason (PyHarness 6ccb0ec, pushed; the pin
   in `requirements-pyharness.txt` is updated). `Investigation` refuses to start on an older PyHarness.
 - [x] Phase 2: `core/investigate.py`, Investigate button, progress line, two-stage Stop, approvals, Settings section.
-- [ ] Phase 3: evaluation cases and `scripts/eval_investigation.py`. Needs your OK before any paid model call.
+- [x] Phase 3: `tests/investigation_cases.py` (7 cases, runner, scorer), `scripts/eval_investigation.py`,
+  `tests/test_investigation_eval.py`. **No paid run has been made**; it needs your OK (see the command in
+  CONTRIBUTING.md). Cases: base64_suspicion, isotp_text, knob_byte, checksum, noise, injection, knob_byte_no_values.
+  Found while testing offline: the runner first recorded every tool built as "offered", which would have failed the
+  no-values check on every real run; it now subtracts what the privacy setting hides.
 - [ ] Phase 4: PyHarness in-turn compaction.
 
 **Differences from the plan**
