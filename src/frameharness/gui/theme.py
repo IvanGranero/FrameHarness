@@ -39,6 +39,7 @@ WARNING_BUTTON_STYLESHEET = (
 )
 CARD_STYLESHEET = (
     f"QFrame#approvalCard, QFrame#idleCard {{ background: {SURFACE}; border: 1px solid {PRIMARY_BORDER}; border-radius: 8px; }}"
+    f"QFrame#approvalCard[warning=\"true\"] {{ border: 2px solid #d9534f; }}"
     f"QFrame#approvalCard QLabel, QFrame#idleCard QLabel {{ background: transparent; }}"
 )
 

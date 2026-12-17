@@ -36,6 +36,18 @@ Model calls cost money. The status bar shows the spend; Settings has a spending 
 files or environment variables, and only copies of the datasets it names. Without a sandbox it does not run. It is not
 offered when cell values are not sent. Nothing the model writes runs inside the app itself.
 
+**Investigate** (the button next to Send) is for open questions, such as "does this identifier carry text?". It
+forms guesses, tests them on your data with queries and short scripts, drops or refines them, and ends with a report:
+the answer, findings with their numbers, confidence, what was ruled out and how, what is still unknown and what would
+settle it. "I could not determine this" is a valid result, and what the model knows from memory is marked unverified.
+It never changes your data: anything it makes is a new `investigation_…` dataset, deleted when it ends, so the report
+is what stays (and what a follow-up chat message can use). It has only the tools that read, and `run_python`.
+The model, the most tool calls, minutes and spending (Settings → Investigate) are its own; one line shows where it is,
+Stop writes the report from what was found so far, and a second Stop ends it without one. Code asks once for the whole
+investigation, in the sandbox. **With no sandbox it asks before every script**, and then the script runs with your
+permissions, your environment variables included: read each one. Chat still refuses to run code without a sandbox.
+With "Send cell values" off it still runs, but without code or samples.
+
 **Tools** are offered as needed: the model starts with a few and loads groups when it needs them, or gets them because
 of the data you opened.
 
@@ -105,6 +117,9 @@ Features are modules; switch any of them off in Settings (applies after a restar
 Install only modules you trust.**
 
 ## Limits
+
+- Investigate: while it runs, the model's notes between tool calls are not shown (the line shows the current action).
+  Long results are cut rather than summarised, so a very long investigation can end on its context limit with a report.
 
 - Stop cannot interrupt a query Polars is already running; its result is thrown away.
 - Answers appear whole, not word by word.

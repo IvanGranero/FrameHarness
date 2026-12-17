@@ -8,7 +8,7 @@ from pathlib import Path
 from keyring.errors import KeyringError
 from PyQt6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
-    QLineEdit, QMessageBox, QPushButton, QVBoxLayout,
+    QLineEdit, QMessageBox, QPushButton, QSpinBox, QVBoxLayout,
 )
 from pyharness import load_catalog
 
@@ -39,6 +39,7 @@ class SettingsDialog(QDialog):
         row.addWidget(self.choose)
         row.addWidget(self.clear_file)
         form.addRow("Models file", row)
+        self.inv_model = QComboBox()  # filled with the catalog's models by _list_models
         self.model = QComboBox()
         self.model.setEditable(True)
         self.model.setEnabled("FRAMEHARNESS_MODEL" not in os.environ)
@@ -71,6 +72,21 @@ class SettingsDialog(QDialog):
         self.max_usd.setSpecialValueText("No limit")
         self.max_usd.setValue(settings.value("chat/maxUsd", 0.0, type=float))
         form.addRow("Spending limit per message (USD)", self.max_usd)
+        self.inv_calls = QSpinBox()
+        self.inv_calls.setRange(1, 500)
+        self.inv_calls.setValue(settings.value("investigate/maxCalls", 40, type=int))
+        self.inv_minutes = QSpinBox()
+        self.inv_minutes.setRange(1, 240)
+        self.inv_minutes.setValue(int(settings.value("investigate/minutes", 10.0, type=float)))
+        self.inv_usd = QDoubleSpinBox()
+        self.inv_usd.setRange(0, 1000)
+        self.inv_usd.setDecimals(2)
+        self.inv_usd.setSpecialValueText("No limit")
+        self.inv_usd.setValue(settings.value("investigate/maxUsd", 1.0, type=float))
+        form.addRow("Investigate: model", self.inv_model)
+        form.addRow("Investigate: tool calls (at most)", self.inv_calls)
+        form.addRow("Investigate: minutes (at most)", self.inv_minutes)
+        form.addRow("Investigate: spending limit (USD)", self.inv_usd)
         self.zoom = QComboBox()
         self.zoom.addItems([f"{level}%" for level in ZOOM_LEVELS])
         self.zoom.setCurrentText(f"{window.zoom.level}%")
@@ -121,6 +137,13 @@ class SettingsDialog(QDialog):
         self.model.clear()
         self.model.addItems(names)
         self.model.setCurrentText(current if current in names or not names else names[0])
+        keep = (self.inv_model.currentData() if self.inv_model.count()
+                else self._window.settings.value("investigate/model", "", type=str))
+        self.inv_model.clear()
+        self.inv_model.addItem("Same as chat", "")
+        for name in names:
+            self.inv_model.addItem(name, name)
+        self.inv_model.setCurrentIndex(max(self.inv_model.findData(keep), 0))
 
     def accept(self) -> None:
         window, settings = self._window, self._window.settings
@@ -146,9 +169,15 @@ class SettingsDialog(QDialog):
             settings.setValue("chat/model", self.model.currentText().strip())
         settings.setValue("privacy/sendCellValues", self.send_values.isChecked())
         settings.setValue("chat/maxUsd", self.max_usd.value())
+        settings.setValue("investigate/model", self.inv_model.currentData() or "")
+        settings.setValue("investigate/maxCalls", self.inv_calls.value())
+        settings.setValue("investigate/minutes", float(self.inv_minutes.value()))
+        settings.setValue("investigate/maxUsd", self.inv_usd.value())
         settings.setValue("modules/disabled", [n for n, box in self.modules.items() if not box.isChecked()])
         window.app.settings.send_cell_values = self.send_values.isChecked()
         window.zoom.set_level(int(self.zoom.currentText().rstrip("%")))
         if window.configure_chat and (key or self.forget.isChecked() or chat_settings() != before):
             window.chat.set_agent(*window.configure_chat())
+        if window.configure_investigation:
+            window.chat.set_investigation(*window.configure_investigation())
         super().accept()

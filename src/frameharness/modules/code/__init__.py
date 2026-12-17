@@ -1,5 +1,7 @@
 """``run_python``: Python with Polars over copies of datasets, run by PyHarness's command runner in its bubblewrap
-sandbox. This module only hands the datasets over and reads the result back. Without a sandbox it does not run."""
+sandbox. This module only hands the datasets over and reads the result back. Without a sandbox it does not run, unless
+the caller grants ``"unsandboxed_code"`` (``App.run(..., allow=...)``): only a caller that asks the user before every
+script may, since the code then has the user's permissions."""
 
 import asyncio
 import tempfile
@@ -31,11 +33,14 @@ async def _execute(ctx, tool, code: str, seconds: int) -> dict:
                 await task
 
 
-def _python_tool(work: Path):
-    """PyHarness's command runner (sandbox, time and output limits), running the code it is given."""
+def _python_tool(work: Path, unsandboxed: bool = False):
+    """PyHarness's command runner (sandbox, time and output limits), running the code it is given. A sandbox that exists
+    is always used; ``unsandboxed`` only matters when there is none."""
     sandbox = Sandbox.detect(write_roots=[work])
     if not sandbox.available:
-        raise ActionError(f"Code only runs in a sandbox, and there is none here: {sandbox.reason}")
+        if not unsandboxed:
+            raise ActionError(f"Code only runs in a sandbox, and there is none here: {sandbox.reason}")
+        sandbox = Sandbox.none(sandbox.reason)
 
     def build(code: str) -> Command:
         return Command([sandbox.python_path, "-I", "-"], target=f"python: {code}", stdin=code.encode())
@@ -48,7 +53,7 @@ def _python_tool(work: Path):
 def run_python(ctx, code, datasets=None, into=None, timeout_s=60) -> ActionResult:
     with tempfile.TemporaryDirectory(prefix="frameharness-code-") as folder:
         work = Path(folder)
-        tool = _python_tool(work)
+        tool = _python_tool(work, "unsandboxed_code" in ctx.allow)
         for name in datasets or []:
             ctx.workspace.get(name).lazy().collect().write_parquet(work / f"{name}.parquet")
         outcome = asyncio.run(_execute(ctx, tool, code, timeout_s))
@@ -58,7 +63,8 @@ def run_python(ctx, code, datasets=None, into=None, timeout_s=60) -> ActionResul
             raise ActionError(f"The code failed (exit {outcome['exit_code']}):\n{outcome['output'][-900:]}")
         lines = outcome["output"].splitlines()
         cut = outcome["truncated"] or len(lines) > MAX_LINES
-        message = "Ran the code" + (" (output cut)" if cut else "")
+        message = "Ran the code" + ("" if outcome.get("sandboxed") else " WITHOUT a sandbox") + (
+            " (output cut)" if cut else "")
         result, name = work / "result.parquet", None
         # A link could point at any file of the user's: only a plain file made in the sandbox is read back.
         if result.is_file() and not result.is_symlink():

@@ -13,9 +13,11 @@ from pyharness import AgentRun, Compaction, LLMClient, Model, Policy, Session, T
 from pyharness.harness import Approver
 from pyharness.usage import TokenTracker
 
+from .actions import ActionResult
 from .app import App
 from .preview import error_text, render
 from .schema import tool_schema
+from .settings import CoreSettings
 
 logger = logging.getLogger(__name__)
 
@@ -54,25 +56,35 @@ DEFAULT_POLICY = Policy(max_tool_calls=16, deadline_s=300, tool_output_chars=120
 
 
 def build_tools(app: App, cancel: threading.Event | None = None, wanted: set[str] | None = None,
-                offered: Callable[[], set[str]] = set) -> list[Tool]:
+                offered: Callable[[], set[str]] = set, *, include: Callable[[Any], bool] | None = None,
+                runner: Callable[[str, dict[str, Any]], ActionResult] | None = None,
+                settings: CoreSettings | None = None) -> list[Tool]:
     """The actions as tools, those always offered first. ``load_tools`` records the groups asked for in ``wanted``;
-    ``offered()`` gives the groups whose tools can be called in the turn that is running."""
+    ``offered()`` gives the groups whose tools can be called in the turn that is running.
+
+    ``include(action)`` limits the tools to some actions. ``runner(name, arguments)`` runs a call in place of
+    ``app.run``. ``settings`` are what results are shown with (default: the app's)."""
+    shown_with = settings or app.settings
+
     def make(name: str) -> Any:
         def handler(**arguments: Any) -> str:
             try:
-                result = app.run(name, arguments, origin="model", cancel=cancel)
-                shown = render(result, app.workspace, app.settings)
+                if runner is not None:
+                    result = runner(name, arguments)
+                else:
+                    result = app.run(name, arguments, origin="model", cancel=cancel)
+                shown = render(result, app.workspace, shown_with)
             except (KeyboardInterrupt, SystemExit):
                 raise
             except BaseException as exc:  # noqa: BLE001 - a Polars panic is not an Exception
                 logger.info("Action %s failed: %s", name, exc)
-                shown = {"error": error_text(exc, app.settings)}
+                shown = {"error": error_text(exc, shown_with)}
             return json.dumps(shown, ensure_ascii=False, default=str)
         return handler
 
     groups = app.registry.groups
     grouped = {name for group in groups.values() for name in group.actions}
-    actions = [a for a in app.registry.actions.values() if a.for_model]
+    actions = [a for a in app.registry.actions.values() if a.for_model and (include is None or include(a))]
     tools = [Tool(a.name, a.description, tool_schema(a), make(a.name), effects=a.effects)
              for a in sorted(actions, key=lambda a: a.name in grouped)]
     if groups and wanted is not None:

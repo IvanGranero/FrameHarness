@@ -19,6 +19,8 @@ class ApprovalRequest:
     token: str
     title: str
     detail: str
+    allow_label: str = "Allow once"
+    warning: bool = False  # drawn in red: what is asked has no sandbox around it
 
 
 class ApprovalCard(QFrame):
@@ -27,6 +29,7 @@ class ApprovalCard(QFrame):
         super().__init__(parent)
         self.request = request
         self.setObjectName("approvalCard")
+        self.setProperty("warning", request.warning)
         self.setStyleSheet(theme.CARD_STYLESHEET)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 8, 10, 8)
@@ -43,7 +46,7 @@ class ApprovalCard(QFrame):
         detail.setAccessibleName("What is being approved")
         layout.addWidget(detail)
         buttons = QHBoxLayout()
-        for label, allowed in (("Allow once", True), ("Deny", False)):
+        for label, allowed in ((request.allow_label, True), ("Deny", False)):
             button = QPushButton(label)
             button.setObjectName("approval_allow" if allowed else "approval_deny")
             button.setAccessibleName(f"{label}: {request.title}")

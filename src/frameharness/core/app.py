@@ -32,11 +32,13 @@ class Event:
 class ActionContext:
     """What a handler may use."""
 
-    def __init__(self, app: "App", origin: Origin, cancel: threading.Event | None) -> None:
+    def __init__(self, app: "App", origin: Origin, cancel: threading.Event | None,
+                 allow: frozenset[str] = frozenset()) -> None:
         self.app = app
         self.origin = origin
         self._cancel = cancel
         self.workspace = app.workspace
+        self.allow = allow  # what the caller grants beyond the default, by name (see ``App.run``)
 
     @property
     def readers(self) -> Mapping[str, Any]:
@@ -99,8 +101,13 @@ class App:
                 logger.exception("Event listener failed")
 
     def run(self, name: str, arguments: Mapping[str, Any] | None = None, *, origin: Origin = "script",
-            cancel: threading.Event | None = None) -> ActionResult:
-        context = ActionContext(self, origin, cancel)
+            cancel: threading.Event | None = None, allow: Iterable[str] = (), log: bool = True,
+            changes: list[tuple[str, str]] | None = None) -> ActionResult:
+        """``allow`` names what the caller grants this one call, for an action that asks for it in ``ctx.allow``; a
+        caller that asks the user first is the only one to pass it. ``log=False`` keeps the call out of the
+        script the history exports, for work that is not part of the user's steps. ``changes``, if given, is filled
+        with ``(kind, dataset)`` for everything this call added, changed, renamed or removed (also when it fails)."""
+        context = ActionContext(self, origin, cancel, frozenset(allow))
         state = CallState(context.check_cancelled)
         token = call_state.set(state)
         try:
@@ -109,7 +116,9 @@ class App:
             result = self._invoke(name, arguments or {}, context, validated)
         finally:
             call_state.reset(token)
-        if state.changed:
+            if changes is not None:
+                changes.extend(state.touched)
+        if state.changed and log:
             with self._lock:
                 self.log.append((name, validated))
         self.emit("action", name=name, origin=origin, result=result)

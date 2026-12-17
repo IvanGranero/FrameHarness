@@ -48,6 +48,10 @@ dataset column columns path enum strings scalars objects`. Arguments are checked
 - Change data with `ctx.workspace.apply(dataset, Step(...), into=into)`. Keep the step's function lazy.
 - `effects` is `{"read"}` by default. Declare `write`, `network` or `destructive` and the user is asked before the
   model can run it. Declare them honestly: this is the only thing that asks.
+- `ctx.allow` holds what the caller granted this call by name (`App.run(..., allow=...)`). Only a caller that asks the
+  user first passes anything; `run_python` runs without a sandbox only for `"unsandboxed_code"`. `App.run` also takes
+  `log=False` (keep the call out of the exported script) and `changes=[]` (filled with what the call added, changed,
+  renamed or removed).
 - `message` and `values` go to the model. Never put cell values in `message` or in an error. `values` are withheld
   when the user turns cell values off; `data` goes only to the GUI.
 - Set `needs_cell_values=True` if the result would put values into column names.

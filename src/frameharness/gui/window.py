@@ -37,10 +37,14 @@ class _Events(QObject):
 class MainWindow(QMainWindow):
     def __init__(self, app: App, settings: QSettings, *, make_agent: Callable[..., Any] | None = None,
                  chat_unavailable: str = "Chat is off: no model is configured.",
-                 configure_chat: Callable[[], tuple] | None = None) -> None:
-        """``configure_chat()`` gives ``(make_agent, why)`` again after the model settings changed."""
+                 configure_chat: Callable[[], tuple] | None = None,
+                 make_investigation: Callable[..., Any] | None = None,
+                 configure_investigation: Callable[[], tuple] | None = None) -> None:
+        """``configure_chat()`` gives ``(make_agent, why)`` again after the model settings changed, and
+        ``configure_investigation()`` gives ``(make_investigation, why)``."""
         super().__init__()
         self.configure_chat = configure_chat
+        self.configure_investigation = configure_investigation
         self.app = app
         self.settings = settings
         self.jobs = Jobs(self)
@@ -78,7 +82,8 @@ class MainWindow(QMainWindow):
         self.left_split.addWidget(self.center_split)
         self.left_split.setStretchFactor(1, 4)
 
-        self.chat = ChatPanel(app, make_agent, chat_unavailable, self.active_dataset)
+        self.chat = ChatPanel(app, make_agent, chat_unavailable, self.active_dataset,
+                              make_investigation=make_investigation)
         self.chat.setMinimumWidth(280)
         self.split = QSplitter(Qt.Orientation.Horizontal)
         self.split.addWidget(self.left_split)

@@ -486,3 +486,44 @@ phase tick the boxes, note what was not verified, and commit the file with the c
   them). 10 tools always offered.
 - Each chat request starts with the loaded datasets: names, row counts, column names and types (no values; up to 5
   datasets in detail). `list_datasets` is no longer a model tool; 9 tools always offered.
+
+## Investigate mode (plan approved 2026-12-16)
+
+Plan: `~/.claude/plans/` (Investigate mode). Phases: 1 PyHarness `finish`; 2 smallest useful Investigate; 3 evaluation;
+4 PyHarness in-turn shrinking of old tool results.
+
+- [x] Phase 1: PyHarness `AgentRun.finish()` and `finish_notice` as a function of the reason (PyHarness 6ccb0ec, local,
+  **not pushed**). FrameHarness needs it: `Investigation` refuses to start on an older PyHarness. The pin in
+  `requirements-pyharness.txt` is unchanged until that commit is pushed.
+- [x] Phase 2: `core/investigate.py`, Investigate button, progress line, two-stage Stop, approvals, Settings section.
+- [ ] Phase 3: evaluation cases and `scripts/eval_investigation.py`. Needs your OK before any paid model call.
+- [ ] Phase 4: PyHarness in-turn compaction.
+
+**Differences from the plan**
+- No tool groups in an investigation: all read-only tools are offered from the start. A `Session` offers tools per
+  turn, and a second turn would restart the limits.
+- The progress line shows the current action, not the model's hypotheses line: PyHarness emits `text` once, at the end.
+- Where a call changed a dataset is recorded by the workspace (`CallState.touched`, `App.run(changes=...)`), so the
+  guard undoes only what that call did and leaves the user's own edits alone. `App.run` also got `allow=` and `log=`.
+- Output caps come from smaller render settings (4,000 characters, 10 sample rows) and PyHarness `tool_output_chars`,
+  not from a `run_python` parameter. `summary_line` and the card wording live in `core/investigate.py` (testable
+  without Qt); `gui/investigation.py` holds only the scripts dialog.
+- The card text states the safety terms first: the box shows a few lines and the script can be long.
+- The investigation re-reads "Send cell values" at every call. Chat does not (a turn that began with values on keeps
+  `run_python` offered if the setting is turned off mid-turn): noticed, not changed.
+
+**For you to change in PyHarness (not done here)**
+1. An event for the text a model writes alongside tool calls (for example `round_text`), so a host can show its working
+   notes; that text is also dropped from `Session` history.
+2. `command_tool` without a sandbox runs with the host's whole environment (`_host_environment` copies `os.environ`),
+   an API key among it. A rebuilt, allow-listed environment as in `Sandbox.process_options` would close that.
+   The unsandboxed approval card says so until then.
+3. Phase 4: `Compaction(within_turn_tokens=..., keep_rounds=...)` to digest old tool results inside one turn.
+4. `tests/test_workspace.py::SandboxTests::test_nothing_outside_can_be_read_changed_or_deleted` fails when the
+   interpreter's venv is under the home directory: `os.listdir(home)` succeeds because bubblewrap creates the directory
+   chain to the read-only venv mount. It lists only that chain (checked: `.ssh` and `.claude` do not exist inside).
+   It failed before this work.
+5. Push 6ccb0ec, then update `requirements-pyharness.txt`.
+
+**Not verified:** any run with a real model; a click-through on a real display (checked in offscreen screenshots only);
+the unsandboxed path against a real missing sandbox (tested with the sandbox lookup replaced, and the card rendered).

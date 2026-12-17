@@ -25,11 +25,13 @@ class Step:
 
 
 class CallState:
-    """One action call: how to stop it, and whether it changed the workspace."""
+    """One action call: how to stop it, and what it changed in the workspace: ``touched`` lists ``(kind, dataset)``
+    with kind ``added``, ``changed``, ``renamed`` or ``removed``, in order."""
 
     def __init__(self, check: Callable[[], None]) -> None:
         self.check = check
         self.changed = False
+        self.touched: list[tuple[str, str]] = []
 
 
 call_state: ContextVar[CallState | None] = ContextVar("frameharness_call", default=None)
@@ -41,10 +43,11 @@ def _checkpoint() -> None:
         state.check()
 
 
-def _mark_changed() -> None:
+def _mark_changed(kind: str, name: str) -> None:
     state = call_state.get()
     if state is not None:
         state.changed = True
+        state.touched.append((kind, name))
 
 
 class Dataset:
@@ -170,7 +173,7 @@ class Workspace:
         with self._lock:
             dataset = Dataset(self._free_name(name_hint), base, appendable=appendable)
             self._datasets[dataset.name] = dataset
-        _mark_changed()
+        _mark_changed("added", dataset.name)
         self._emit(added=dataset.name)
         return dataset
 
@@ -219,7 +222,7 @@ class Workspace:
                         target._changed()
                 if frame is not None:
                     target._store(target.version, frame)
-            _mark_changed()
+            _mark_changed("added" if into else "changed", target.name)
             self._emit(**({"added": target.name} if into else {"changed": target.name}))
             return target
 
@@ -234,7 +237,7 @@ class Workspace:
             else:
                 dataset.steps, dataset.redo = (*dataset.steps, dataset.redo[-1]), dataset.redo[:-1]
             dataset._changed()
-        _mark_changed()
+        _mark_changed("changed", name)
         self._emit(changed=name)
         return dataset
 
@@ -251,7 +254,7 @@ class Workspace:
             self._new_name(new_name)
             self._datasets = {new_name if k == name else k: v for k, v in self._datasets.items()}
             dataset.name = new_name
-        _mark_changed()
+        _mark_changed("renamed", name)
         self._emit(renamed=name, to=new_name)
         return dataset
 
@@ -260,5 +263,5 @@ class Workspace:
         with self._lock:
             self.get(name)
             del self._datasets[name]
-        _mark_changed()
+        _mark_changed("removed", name)
         self._emit(removed=name)

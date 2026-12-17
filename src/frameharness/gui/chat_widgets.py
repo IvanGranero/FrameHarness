@@ -103,6 +103,7 @@ class ChatView(QTextBrowser):
         self._thinking_cursor: QTextCursor | None = None
         self._thinking_status = self._THINKING
         self._thinking_started = 0.0
+        self.show_elapsed = True  # off when the status line carries its own clock
         self._thinking_timer = QTimer(self)
         self._thinking_timer.setInterval(1000)
         self._thinking_timer.timeout.connect(self._render_thinking)
@@ -161,7 +162,7 @@ class ChatView(QTextBrowser):
             return
         elapsed = int(monotonic() - self._thinking_started)
         message = self._thinking_status
-        if elapsed:
+        if elapsed and self.show_elapsed:
             message += f" ({elapsed}s elapsed)"
         cursor = QTextCursor(self._thinking_cursor)
 
