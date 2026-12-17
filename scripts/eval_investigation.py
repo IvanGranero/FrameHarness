@@ -24,7 +24,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 from pyharness import load_catalog  # noqa: E402
 
 from frameharness.core.agent import build_client  # noqa: E402
-from frameharness.core.investigate import Limits  # noqa: E402
+from frameharness.core.investigate import Limits, detect_sandbox  # noqa: E402
 from investigation_cases import CASES, result_record, run_case, summary_markdown  # noqa: E402
 
 
@@ -46,6 +46,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--minutes", type=float, default=Limits().minutes)
     parser.add_argument("--max-usd", type=float, default=1.0, help="per run; 0 for no limit")
     parser.add_argument("--confirm-cost", action="store_true", help="allow calls that cost money")
+    parser.add_argument("--allow-no-sandbox", action="store_true",
+                        help="run although there is no sandbox: every script is then refused, and the runs measure a model without code")
     args = parser.parse_args(argv)
 
     if args.list:
@@ -62,6 +64,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{args.runs * len(names) * len(args.model)} run(s) would call a paid model"
               + (f", at most ${worst:.2f} in total" if args.max_usd else ", with no spending limit")
               + ". Nothing was sent. Add --confirm-cost to go ahead.")
+        return 2
+    sandbox, why = detect_sandbox()
+    print(f"Sandbox: {'available' if sandbox else 'NOT available (' + why + ')'}")
+    if not sandbox and not args.allow_no_sandbox:
+        print("Without a sandbox every script would be refused and the results would not show what the model can do. "
+              "Nothing was sent. Fix that, or add --allow-no-sandbox.")
         return 2
     key = os.environ.get("FRAMEHARNESS_API_KEY")
     path = catalog_path(args.catalog)
@@ -85,7 +93,8 @@ def main(argv: list[str] | None = None) -> int:
                 limits = Limits(max_tool_calls=args.max_calls, minutes=args.minutes, max_usd=args.max_usd or None)
                 with tempfile.TemporaryDirectory(prefix="frameharness-eval-") as folder:
                     outcome = run_case(CASES[name], client, Path(folder), seed=run, limits=limits, pricing=priced,
-                                       context_window=catalog[reference].capabilities.context_window)
+                                       context_window=catalog[reference].capabilities.context_window,
+                                       progress=lambda line: print(f"    {line}", flush=True))
                 record = result_record(reference, CASES[name], run, outcome)
                 records.append(record)
                 print(f"{reference} {name} #{run}: {'PASS' if record['passed'] else 'FAIL'} "

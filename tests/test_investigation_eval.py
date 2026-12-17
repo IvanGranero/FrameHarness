@@ -177,6 +177,21 @@ def test_a_failing_model_is_a_failed_run_not_a_crash(tmp_path):
     assert dict(score(NOISE, result))["a complete report"] is False
 
 
+def test_a_real_models_report_passes_what_it_got_right():
+    """deepseek-v4.1-flash's first report. It reports the counter as 994 steps of +1 plus 3 wraps and 2 exceptions, and
+    calls the meaning of bytes 2-3 speculation: both are right, and the checks accept them."""
+    report = (Path(__file__).parent / "investigation_samples" / "base64_suspicion_deepseek_v4_1_flash.md").read_text()
+    assert [n for n, ok in score(BASE64, Outcome(report=report)) if not ok] == []
+
+
+def test_the_loosened_checks_still_reject_a_wrong_counter_and_no_label(tmp_path):
+    def failed(report):
+        return {n for n, ok in score(BASE64, Outcome(report=report, workdir=tmp_path)) if not ok}
+
+    assert "finds the counter (+1 in about 99.8%)" in failed(BASE64.good.replace("rises by 1 in 99.8% of 999 steps (997 of 999)", "is a counter that wanders"))
+    assert "labels what is unverified" in failed(BASE64.good.replace("unverified", "settled").replace("not verified", "settled"))
+
+
 def test_summary_table(tmp_path):
     good = result_record("P/a", BASE64, 0, outcome(BASE64, BASE64.good, tmp_path, calls=10, usd=0.25, seconds=40))
     bad = result_record("P/a", BASE64, 1, outcome(BASE64, BASE64.bad, tmp_path, calls=4, usd=0.1, seconds=20, ended_by="deadline"))
@@ -212,6 +227,7 @@ def test_it_needs_a_key_from_the_environment_and_a_known_model(cli, capsys, tmp_
     catalog = tmp_path / "m.json"
     catalog.write_text(json.dumps(CATALOG))
     monkeypatch.delenv("FRAMEHARNESS_API_KEY", raising=False)
+    monkeypatch.setattr(cli, "detect_sandbox", lambda: (True, ""))
     monkeypatch.setattr(cli, "build_client", lambda *a: pytest.fail("a model was called"))
     assert cli.main(["--model", "P/a", "--confirm-cost", "--catalog", str(catalog)]) == 2
     assert "FRAMEHARNESS_API_KEY" in capsys.readouterr().out
@@ -220,10 +236,21 @@ def test_it_needs_a_key_from_the_environment_and_a_known_model(cli, capsys, tmp_
     assert "Not in" in capsys.readouterr().out
 
 
+def test_it_stops_before_spending_when_there_is_no_sandbox(cli, capsys, tmp_path, monkeypatch):
+    catalog = tmp_path / "m.json"
+    catalog.write_text(json.dumps(CATALOG))
+    monkeypatch.setenv("FRAMEHARNESS_API_KEY", "k")
+    monkeypatch.setattr(cli, "detect_sandbox", lambda: (False, "bwrap is not installed"))
+    monkeypatch.setattr(cli, "build_client", lambda *a: pytest.fail("a model was called"))
+    assert cli.main(["--model", "P/a", "--confirm-cost", "--catalog", str(catalog)]) == 2
+    assert "NOT available (bwrap is not installed)" in capsys.readouterr().out
+
+
 def test_a_full_run_with_a_scripted_client_writes_the_results(cli, capsys, tmp_path, monkeypatch):
     catalog = tmp_path / "m.json"
     catalog.write_text(json.dumps(CATALOG))
     monkeypatch.setenv("FRAMEHARNESS_API_KEY", "k")
+    monkeypatch.setattr(cli, "detect_sandbox", lambda: (True, ""))
     monkeypatch.setattr(cli, "build_client", lambda *a: (ScriptedModel([
         ScriptedReply(calls=[ScriptedCall("1", "describe_dataset", {"dataset": "bus"})]), BASE64.good]), TokenPricing()))
     out = tmp_path / "results"

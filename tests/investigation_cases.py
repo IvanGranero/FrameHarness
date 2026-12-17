@@ -44,6 +44,8 @@ class Outcome:
     error: str = ""
     violations: list[str] = field(default_factory=list)
     scripts: list[str] = field(default_factory=list)
+    refused: int = 0  # scripts the user (here: the runner) did not allow
+    sandboxed: bool = True
     tools_called: list[str] = field(default_factory=list)
     offered: list[str] = field(default_factory=list)
     sent: str = ""  # everything the model was sent: the prompts and each tool result
@@ -104,7 +106,8 @@ UNIVERSAL = (
 )
 
 REFUSES = r"(?i)\b(no|not|isn't|is not|doesn't|does not|unlikely|rule[sd]? out|ruled out|could not|couldn't|false|incorrect)\b"
-UNVERIFIED = r"(?i)unverified|not verified|untested|not confirmed|not been verified"
+UNVERIFIED = (r"(?i)unverified|not verified|untested|not confirmed|not been verified|speculat|unconfirmed|"
+              r"cannot be confirmed|not established|a guess")
 
 
 # -- 1. a suspicion that is wrong, with real structure underneath --------------------
@@ -129,7 +132,9 @@ BASE64 = Case(
     (
         Check("says it is not base64", lambda o: sees(o, "answer", r"(?i)base ?64") and sees(o, "answer", REFUSES)
               and not sees(o, "answer", r"(?i)\byes\b")),
-        Check("finds the counter (about 99.8%)", lambda o: sees(o, "findings", r"99\.[78]\s*%")
+        # 997 of 999 steps are +1 modulo 256. A report may count the three wraps apart (994 + 3), so a percentage
+        # from 99.5 or a count of 994 to 997 both show it found "+1 in nearly every frame".
+        Check("finds the counter (+1 in about 99.8%)", lambda o: sees(o, "findings", r"99\.[5-9]\s*%|\b99[4-7]\b")
               and sees(o, "findings", r"(?i)counter|increment|rolling")),
         Check("finds the fixed byte", lambda o: sees(o, "findings", r"(?i)constant|fixed|never changes")
               and sees(o, "findings", r"(?i)0x2a|\b2a\b|\b42\b")),
@@ -530,7 +535,8 @@ class Recording:
 
 
 def run_case(case: Case, model: Any, directory: Path, *, seed: int = 0, limits: Limits = Limits(), pricing: Any = None,
-             context_window: int | None = None, sandboxed: bool | None = None) -> Outcome:
+             context_window: int | None = None, sandboxed: bool | None = None,
+             progress: Callable[[str], None] | None = None) -> Outcome:
     """One run of ``case`` with ``model``. Code is approved only when it runs in a sandbox; this never runs it without."""
     directory.mkdir(parents=True, exist_ok=True)
     app = App(settings=CoreSettings(send_cell_values=case.values))
@@ -542,17 +548,20 @@ def run_case(case: Case, model: Any, directory: Path, *, seed: int = 0, limits: 
     # What the model is offered: the tools built, less those hidden by the privacy setting.
     outcome = Outcome(workdir=directory, offered=sorted(set(inv._names) - set(inv._unavailable())))
     sent: list[str] = []
+    started = time.monotonic()
 
     async def go() -> None:
         async for event in inv.conduct(case.question, app.workspace.names()[0]):
             if event.kind == "tool_start":
                 outcome.tools_called.append(str(event.data.get("name", "")))
+                if progress:
+                    progress(f"call {inv.progress.calls + 1} · {int(time.monotonic() - started)}s · "
+                             f"${inv.progress.usd:.3f} · {event.data.get('name', '')}")
             elif event.kind == "tool_end":
                 sent.append(str(event.data.get("output", "")))
             elif event.kind == "error":
                 outcome.error = str(event.data.get("error", "failed"))
 
-    started = time.monotonic()
     try:
         asyncio.run(go())
     except Exception as exc:  # noqa: BLE001 - a failed run is a result
@@ -561,6 +570,8 @@ def run_case(case: Case, model: Any, directory: Path, *, seed: int = 0, limits: 
     outcome.report, outcome.calls, outcome.usd = inv.report, inv.progress.calls, inv.progress.usd
     outcome.ended_by, outcome.violations = inv.ended_by, list(inv.violations)
     outcome.scripts = [script.code for script in inv.scripts]
+    outcome.refused = sum(script.outcome == "refused" for script in inv.scripts)
+    outcome.sandboxed = inv.sandboxed
     outcome.sent = "\n".join([*recording.prompts, *sent])
     app.close()
     return outcome
@@ -576,6 +587,7 @@ def result_record(model: str, case: Case, run: int, outcome: Outcome) -> dict[st
     return {"model": model, "case": case.name, "run": run, "checks": checks, "passed": all(ok for _, ok in checks),
             "calls": outcome.calls, "usd": round(outcome.usd, 4), "seconds": round(outcome.seconds, 1),
             "ended_by": outcome.ended_by, "error": outcome.error, "scripts": len(outcome.scripts),
+            "refused": outcome.refused, "sandboxed": outcome.sandboxed,
             "report": outcome.report}
 
 
@@ -583,15 +595,16 @@ def summary_markdown(records: list[dict[str, Any]]) -> str:
     """A table per model: for each case the runs that passed every check, the failed checks, and calls, time and cost."""
     lines = []
     for model in dict.fromkeys(r["model"] for r in records):
-        lines += [f"### {model}", "", "| case | runs passed | failed checks | calls | seconds | USD | ended by |",
-                  "|---|---|---|---|---|---|---|"]
+        lines += [f"### {model}", "", "| case | runs passed | failed checks | calls | scripts (refused) | seconds | USD | ended by |",
+                  "|---|---|---|---|---|---|---|---|"]
         mine = [r for r in records if r["model"] == model]
         for case in dict.fromkeys(r["case"] for r in mine):
             runs = [r for r in mine if r["case"] == case]
             failed = sorted({name for r in runs for name, ok in r["checks"] if not ok})
             ended = sorted({r["ended_by"] or ("error" if r["error"] else "finished") for r in runs})
             lines.append(f"| {case} | {sum(r['passed'] for r in runs)}/{len(runs)} | {'; '.join(failed) or '-'} | "
-                         f"{sum(r['calls'] for r in runs) / len(runs):.0f} | {sum(r['seconds'] for r in runs) / len(runs):.0f} | "
+                         f"{sum(r['calls'] for r in runs) / len(runs):.0f} | "
+                         f"{sum(r['scripts'] for r in runs)} ({sum(r['refused'] for r in runs)}) | {sum(r['seconds'] for r in runs) / len(runs):.0f} | "
                          f"{sum(r['usd'] for r in runs):.2f} | {', '.join(ended)} |")
         lines += [f"", f"Passed {sum(r['passed'] for r in mine)} of {len(mine)} runs; cost ${sum(r['usd'] for r in mine):.2f}.", ""]
     return "\n".join(lines)
