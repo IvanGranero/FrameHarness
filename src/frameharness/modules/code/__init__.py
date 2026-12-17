@@ -12,7 +12,7 @@ import polars as pl
 from pyharness.sandbox import Sandbox
 from pyharness.tools.workspace import Command, command_tool
 
-from frameharness.core import Action, ActionError, ActionResult, Param
+from frameharness.core import Action, ActionError, ActionResult, Param, sandbox_hint
 
 MAX_LINES, MAX_OUTPUT_CHARS, MAX_SECONDS = 100, 8000, 300
 # Polars reserves address space per thread; the sandbox limits it.
@@ -39,7 +39,9 @@ def _python_tool(work: Path, unsandboxed: bool = False):
     sandbox = Sandbox.detect(write_roots=[work])
     if not sandbox.available:
         if not unsandboxed:
-            raise ActionError(f"Code only runs in a sandbox, and there is none here: {sandbox.reason}")
+            hint = sandbox_hint(sandbox.reason)
+            raise ActionError(f"Code only runs in a sandbox, and there is none here: {sandbox.reason}"
+                              + (f" {hint}" if hint else ""))
         sandbox = Sandbox.none(sandbox.reason)
 
     def build(code: str) -> Command:

@@ -6,8 +6,9 @@ from .datasets import Dataset, Step, Workspace
 from .errors import ActionError, Cancelled
 from .modules import ModuleAPI, ModuleFailure
 from .registries import PanelSpec, Reader, Writer
+from .sandbox_help import sandbox_hint
 from .settings import CoreSettings
 from .text import ascii_text, has_ascii
 
-__all__ = ["ascii_text", "has_ascii", "Action", "ActionContext", "ActionError", "ActionResult", "App", "Cancelled", "CoreSettings", "Dataset",
+__all__ = ["sandbox_hint", "ascii_text", "has_ascii", "Action", "ActionContext", "ActionError", "ActionResult", "App", "Cancelled", "CoreSettings", "Dataset",
            "Event", "ModuleAPI", "ModuleFailure", "PanelSpec", "Param", "Reader", "Step", "Workspace", "Writer"]

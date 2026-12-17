@@ -156,6 +156,7 @@ def test_without_a_sandbox_every_script_is_asked_and_the_card_says_so(app, csv_f
     assert len(asked) == 3 and not asked[0].sandboxed
     assert asked[0].title.startswith("Run this script WITHOUT a sandbox") and "YOUR permissions" in asked[0].detail
     assert "environment variables" in asked[0].detail and "bwrap is not installed" in asked[0].detail
+    assert "apt install bubblewrap" in asked[0].detail
     assert [s["code"] for s in seen] == ["print(1)", "print(3)"]
     assert all(s["allow"] == {"unsandboxed_code"} for s in seen)
 
@@ -163,8 +164,8 @@ def test_without_a_sandbox_every_script_is_asked_and_the_card_says_so(app, csv_f
 def test_chat_still_refuses_code_without_a_sandbox(app, monkeypatch):
     from frameharness.modules import code
 
-    monkeypatch.setattr(code.Sandbox, "detect", classmethod(lambda cls, *a, **k: Sandbox.none("no bwrap")))
-    with pytest.raises(ActionError, match="only runs in a sandbox"):
+    monkeypatch.setattr(code.Sandbox, "detect", classmethod(lambda cls, *a, **k: Sandbox.none("bwrap: Operation not permitted")))
+    with pytest.raises(ActionError, match="only runs in a sandbox.*sandbox-setup.md"):
         app.run("run_python", {"code": "print(1)"}, origin="model")
     result = app.run("run_python", {"code": "print(6 * 7)"}, origin="model", allow={"unsandboxed_code"})
     assert "WITHOUT a sandbox" in result.message and result.values == [{"output": "42"}]

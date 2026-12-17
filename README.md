@@ -33,7 +33,8 @@ Model calls cost money. The status bar shows the spend; Settings has a spending 
 
 **Python the model writes** runs only after you approve it, and only in a
 [bubblewrap](https://github.com/containers/bubblewrap) sandbox (`sudo apt install bubblewrap`): no network, none of your
-files or environment variables, and only copies of the datasets it names. Without a sandbox it does not run. It is not
+files or environment variables, and only copies of the datasets it names. Without a sandbox it does not run (on
+Ubuntu 24.04 and later it may need a one-time fix: [docs/sandbox-setup.md](docs/sandbox-setup.md)). It is not
 offered when cell values are not sent. Nothing the model writes runs inside the app itself.
 
 **Investigate** (the button next to Send) is for open questions, such as "does this identifier carry text?". It
