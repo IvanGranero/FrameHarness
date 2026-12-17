@@ -496,8 +496,8 @@ Plan: `~/.claude/plans/` (Investigate mode). Phases: 1 PyHarness `finish`; 2 sma
   in `requirements-pyharness.txt` is updated). `Investigation` refuses to start on an older PyHarness.
 - [x] Phase 2: `core/investigate.py`, Investigate button, progress line, two-stage Stop, approvals, Settings section.
 - [x] Phase 3: `tests/investigation_cases.py` (7 cases, runner, scorer), `scripts/eval_investigation.py`,
-  `tests/test_investigation_eval.py`. **No paid run has been made**; it needs your OK (see the command in
-  CONTRIBUTING.md). Cases: base64_suspicion, isotp_text, knob_byte, checksum, noise, injection, knob_byte_no_values.
+  `tests/test_investigation_eval.py`. **The seven-case paid run is not done**: one case (`base64_suspicion`, deepseek-v4.1-flash)
+  ran and was stopped, and its two failed checks were too narrow and were loosened (see Handoff). Cases: base64_suspicion, isotp_text, knob_byte, checksum, noise, injection, knob_byte_no_values.
   Found while testing offline: the runner first recorded every tool built as "offered", which would have failed the
   no-values check on every real run; it now subtracts what the privacy setting hides.
 - [ ] Phase 4: PyHarness in-turn compaction.
@@ -530,3 +530,73 @@ Plan: `~/.claude/plans/` (Investigate mode). Phases: 1 PyHarness `finish`; 2 sma
 
 **Not verified:** any run with a real model; a click-through on a real display (checked in offscreen screenshots only);
 the unsandboxed path against a real missing sandbox (tested with the sandbox lookup replaced, and the card rendered).
+
+
+## Handoff: Investigate as a tool of chat (decided 2026-12-17, not started)
+
+Written for a new session that begins in plan mode. Nothing below is built yet.
+
+### State at the handoff
+- FrameHarness `main` is at `151a81a` (local, not pushed; ask before pushing). 250 tests pass, layer check ok.
+- PyHarness `6ccb0ec` (`AgentRun.finish`) is pushed and pinned.
+- Chat and Investigate both use the sandbox when `Sandbox.detect()` finds one, and otherwise ask before every script
+  (red card, script runs with the user's permissions). The sandbox is bubblewrap, offered by PyHarness. It fails here in
+  a gnome-terminal (Ubuntu AppArmor userns restriction); the fix is in `docs/sandbox-setup.md` and is **not applied or
+  verified**. Windows and macOS have no sandbox (PyHarness builds one only on posix with `bwrap`).
+- Open concern, not fixed: `run_python` writes each named dataset in full with `.lazy().collect().write_parquet()`,
+  which holds the whole dataset in memory. Streaming (`sink_parquet`) or a cache per dataset version is untested.
+
+### Goal
+No separate button. The chat model starts an investigation itself when a question is open ("does 0x3E9 carry text?").
+It goes through the same chat and the same input box.
+
+### Proposed design (to be confirmed or changed in the plan)
+- A chat tool `investigate(question, context=None)` that runs the existing `Investigation` (its own `Session`, system
+  prompt, read-only tools, scratch-dataset guard, limits, model) and returns the report as the tool result. The report
+  then sits in chat history as a normal tool result, so `_remember_report` / `add_exchange` goes away.
+- The tool needs approval (effect `exec`), and its card states the limits: "up to N calls, M minutes, $X". That is the
+  "approve once per investigation". Per-script cards still apply when there is no sandbox. The card also keeps the model
+  from starting costly runs on its own.
+- Rejected: switching the chat session to the Investigate prompt and tools (chat has write tools and no scratch guard,
+  and two rule sets would share one history); running every message as an investigation.
+
+### Questions the plan must answer
+1. **Progress, Stop and finish.** The progress line, the two-stage Stop (finish, then cancel) and the pending cards are
+   driven by the GUI today. A tool call that runs for minutes needs a way to report progress and to be told to finish.
+   Check whether PyHarness tool handlers can emit progress or be signalled; if not, list the change for the user to
+   make in PyHarness (do not work around it).
+2. **Context.** The inner agent does not see the chat. What does the chat model pass (a self-contained question, a
+   short context parameter)? How is the dataset in focus passed?
+3. **Cost and limits.** Does the inner cost count toward the chat's `max_usd` and its display? Where do the
+   Settings → Investigate limits and model apply? What if chat's own limits are lower?
+4. **UI.** Remove the Investigate button, or keep it as a shortcut that sends "investigate: ..."? Where does the
+   Scripts dialog go? What does the progress line show while a tool call runs?
+5. **Privacy.** The no-cell-values rule, error text and script output rules must hold inside the nested run.
+6. **When to call it.** The tool description and chat prompt: when an investigation is warranted, and when a few ordinary
+   tool calls are enough. Risk: it is over-used (cost) or never used.
+7. **Rollback and tests.** Which of the 35 Investigate tests move, which change.
+
+### The evaluation must be part of the plan (it is not done)
+Status: `tests/investigation_cases.py` has 7 cases with known answers (`base64_suspicion`, `isotp_text`, `knob_byte`,
+`checksum`, `noise`, `injection`, `knob_byte_no_values`), a scorer and `scripts/eval_investigation.py`. Only
+`base64_suspicion` has run against a real model (deepseek-v4.1-flash): 25 calls, 140 s, $0.0181, ended by the model,
+both scripts refused because there was no sandbox. It failed two checks that were too narrow (the counter was reported
+as "994 steps of +1 plus 3 wraps" and the guesses were called "speculation"); the checks were loosened in `b15dfce` and
+the real report is kept in `tests/investigation_samples/`. **The seven-case run has not been completed.**
+Before or alongside the merge:
+- Finish the seven-case run on the current Investigate (the baseline), from a shell where `Sandbox.detect()` is true
+  (load the AppArmor profile or use VS Code's terminal). The user approved one run of all seven cases on deepseek v4.1 at
+  the default $1.00 per run; **ask again before any other paid call**. Read the results: which failures are the model's
+  and which are checks that are too strict.
+- Add what the merge changes: (a) **routing** cases, where the question is open and the chat model should call
+  `investigate`, and cases where an ordinary question must NOT start one (a count, a filter); (b) the existing seven
+  cases run through the chat entry point, with the same checks, so the numbers can be compared with the baseline;
+  (c) a no-sandbox run with a scripted approver, which the headless runner refuses today (it refuses every script,
+  by design: an unattended run must not run model code with the user's permissions and environment; any flag that
+  changes this needs the user's decision).
+- The runner must not read `.env` or the keyring: the key comes from `FRAMEHARNESS_API_KEY` only.
+
+### Rules that carry over
+Tests run offline with a scripted model. Ask before any paid model call. Never read, print or commit `.env` or keys.
+Do not say something works without output that shows it, and say what was not verified. Keep the layer rules
+(`scripts/check_layers.py`). Generic gaps go to the user as a list of PyHarness changes; do not work around or copy them.
