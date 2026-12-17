@@ -492,9 +492,8 @@ phase tick the boxes, note what was not verified, and commit the file with the c
 Plan: `~/.claude/plans/` (Investigate mode). Phases: 1 PyHarness `finish`; 2 smallest useful Investigate; 3 evaluation;
 4 PyHarness in-turn shrinking of old tool results.
 
-- [x] Phase 1: PyHarness `AgentRun.finish()` and `finish_notice` as a function of the reason (PyHarness 6ccb0ec, local,
-  **not pushed**). FrameHarness needs it: `Investigation` refuses to start on an older PyHarness. The pin in
-  `requirements-pyharness.txt` is unchanged until that commit is pushed.
+- [x] Phase 1: PyHarness `AgentRun.finish()` and `finish_notice` as a function of the reason (PyHarness 6ccb0ec, pushed; the pin
+  in `requirements-pyharness.txt` is updated). `Investigation` refuses to start on an older PyHarness.
 - [x] Phase 2: `core/investigate.py`, Investigate button, progress line, two-stage Stop, approvals, Settings section.
 - [ ] Phase 3: evaluation cases and `scripts/eval_investigation.py`. Needs your OK before any paid model call.
 - [ ] Phase 4: PyHarness in-turn compaction.
@@ -523,7 +522,7 @@ Plan: `~/.claude/plans/` (Investigate mode). Phases: 1 PyHarness `finish`; 2 sma
    interpreter's venv is under the home directory: `os.listdir(home)` succeeds because bubblewrap creates the directory
    chain to the read-only venv mount. It lists only that chain (checked: `.ssh` and `.claude` do not exist inside).
    It failed before this work.
-5. Push 6ccb0ec, then update `requirements-pyharness.txt`.
+5. (Done: 6ccb0ec is pushed and pinned.)
 
 **Not verified:** any run with a real model; a click-through on a real display (checked in offscreen screenshots only);
 the unsandboxed path against a real missing sandbox (tested with the sandbox lookup replaced, and the card rendered).

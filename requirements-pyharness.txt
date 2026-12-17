@@ -1,1 +1,1 @@
-pyharness @ git+https://github.com/IvanGranero/PyHarness.git@f1d6e728bc627c4e1f0446ceb0adec5c41052415
+pyharness @ git+https://github.com/IvanGranero/PyHarness.git@6ccb0ecae66fb8aa373f7ad2a2b82e8b10f51b98
